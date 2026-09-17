@@ -4,105 +4,59 @@ Adaptive Reader is a personal language-learning reader for German and English.
 
 The goal is to turn normal reading into an adaptive learning process: the application should understand the learner's current vocabulary, help with pronunciation and comprehension, simplify difficult passages when needed, and deliberately reuse words that are due for review.
 
-> Status: early product concept. The repository currently contains product and architecture notes rather than a finished implementation.
+> Status: documentation and implementation planning are complete; application code has not been started. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
 
 ## Core idea
 
+> Reading material should adapt to the learner, and the learner model should improve through reading.
+
 A traditional reader shows text. Adaptive Reader should also answer questions such as:
 
-- Which words in this chapter are probably new for me?
 - What does this word mean in this specific sentence?
 - How is this word or sentence pronounced?
+- Have I seen this word before, and where?
+- Which words in this chapter are probably new for me?
 - Can this paragraph be rewritten at B1/B2 level without losing the meaning?
-- Can I compare the original and adapted versions side by side?
-- Have I seen this word before?
-- Which words are currently due for review?
 - Can the next adapted text naturally reuse vocabulary I am learning?
 
 The product is intended to be useful as a real everyday tool, not only as an AI demonstration.
 
-## Initial product scope
+## What the first release does
 
-The first useful version should focus on four areas:
+The MVP is a reader with a vocabulary memory: paste German or English text, read it on a phone or laptop with saved progress, select a word, phrase, or sentence, get a contextual explanation, hear it pronounced, and save it to *Learning* together with the sentence where it was met.
 
-1. **Reading**
-   - import or paste text
-   - chapters / documents
-   - sentence-level navigation
-   - mobile-friendly reading interface
-
-2. **Vocabulary**
-   - mark a word or phrase as known, learning, or new
-   - save meaning in context
-   - track encounters across texts
-   - maintain a review queue
-
-3. **Adaptive explanations and text**
-   - explain a selected word or sentence in context
-   - simplify a difficult passage to a target CEFR level
-   - show original and adapted text side by side
-   - prefer known vocabulary when generating adapted text
-   - optionally reuse words that the learner needs to review
-
-4. **Pronunciation**
-   - text-to-speech for words, phrases, and sentences
-   - playback speed controls
-   - repeat / shadowing mode
-
-## Possible later capabilities
-
-- spaced repetition scheduling
-- personal vocabulary model
-- CEFR-aware difficulty estimation
-- speech-to-text pronunciation practice
-- alignment between spoken and target text
-- feedback on pronunciation
-- semantic search across previously read texts
-- "where have I seen this word before?"
-- generation of short stories using vocabulary due for review
-- hybrid search and RAG over the learner's own reading history
-- statistics about reading time, vocabulary growth, and review performance
-
-## Technology direction
-
-The current likely stack is:
-
-- ASP.NET Core
-- Angular / TypeScript
-- PostgreSQL
-- EF Core
-- background workers for document processing and AI tasks
-- LLM APIs or local models where useful
-- TTS and later STT
-- Docker for local development
-- automated unit and integration tests
-- OpenTelemetry / structured logging when the backend grows enough to justify it
-
-The exact architecture is intentionally not fixed yet. The project should prefer the simplest design that supports the current product requirements and avoid unnecessary microservices.
-
-## Design principle
-
-AI should support the learning workflow rather than become the product by itself.
-
-For example, a useful pipeline is:
-
-```text
-Text
-  -> sentence segmentation
-  -> vocabulary analysis
-  -> difficulty estimation
-  -> adaptation / explanation
-  -> validation
-  -> cache
-```
-
-The application should keep deterministic data such as vocabulary state, review scheduling, reading progress, and user history separate from probabilistic AI output.
+Adaptation to CEFR level, review scheduling, speech recognition, and search over reading history are later roadmap phases. The exact scope, acceptance criteria, and non-goals are in [docs/MVP_SPEC.md](docs/MVP_SPEC.md).
 
 ## Documentation
 
-- [Project vision and feature ideas](docs/PROJECT_VISION.md)
-- [Initial roadmap](docs/ROADMAP.md)
+| Document | Purpose |
+|---|---|
+| [docs/MVP_SPEC.md](docs/MVP_SPEC.md) | What the first release does: scope, workflows, acceptance criteria, edge cases, persisted data |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Backend and frontend structure, domain model, provider boundaries, testing, deployment |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture and product decisions with alternatives and consequences |
+| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Vertical slices to build the MVP, plus open decisions |
+| [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) | Long-term product vision and feature ideas |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Phases after the MVP and portfolio checkpoints |
+| [CLAUDE.md](CLAUDE.md) | Working rules for coding-agent sessions |
+
+## Technology
+
+- ASP.NET Core (current LTS), minimal APIs, EF Core, PostgreSQL
+- Angular / TypeScript
+- Docker Compose for local dependencies and deployment
+- xUnit, Testcontainers for integration tests
+- One LLM provider for contextual explanations and one TTS provider for pronunciation, both behind domain interfaces with fakes for development
+
+The architecture is a modular monolith. Technologies are added when a requirement justifies them, not for their own sake; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Design principle
+
+AI supports the learning workflow; it is not the product. Deterministic data (documents, reading progress, vocabulary state, encounters) is kept separate from probabilistic AI output, which is never treated as authoritative: explanations are stored with provider, model, and prompt version; generated audio clips are stored with provider and voice.
+
+## Run locally
+
+Not yet available. The first implementation slice adds this section together with the code.
 
 ## Portfolio intent
 
-Adaptive Reader is also intended to demonstrate modern full-stack engineering in a real product context: ASP.NET Core, Angular, domain modelling, background processing, AI integration, caching, testing, observability, and pragmatic architectural trade-offs.
+Adaptive Reader is also intended to demonstrate full-stack engineering in a real product context: domain modelling for a learning domain, clear API contracts, database design, AI integration with explicit boundaries and versioned output, automated testing, and architectural trade-offs made deliberately.

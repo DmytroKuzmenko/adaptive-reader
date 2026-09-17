@@ -1,5 +1,9 @@
 # Adaptive Reader: Project Vision
 
+> This is the long-term vision and idea collection. It is not the specification of what is being built now.
+> The current release scope is [MVP_SPEC.md](MVP_SPEC.md); the chosen architecture and domain model are in [ARCHITECTURE.md](ARCHITECTURE.md);
+> the reasons behind the choices are in [DECISIONS.md](DECISIONS.md). Where this document and those disagree, those win for implementation.
+
 ## 1. Problem
 
 Language learners often use separate tools for reading, dictionaries, pronunciation, vocabulary review, flashcards, and AI explanations. These tools usually do not share a model of what the learner already knows.

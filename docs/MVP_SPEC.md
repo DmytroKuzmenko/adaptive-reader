@@ -1,0 +1,344 @@
+# Adaptive Reader: MVP Specification
+
+This document is the source of truth for **what the first usable release does**.
+It narrows the long-term concept in [PROJECT_VISION.md](PROJECT_VISION.md) to something one person can use every day for reading German and English.
+
+- Architecture: [ARCHITECTURE.md](ARCHITECTURE.md)
+- Decisions and trade-offs: [DECISIONS.md](DECISIONS.md)
+- Build order: [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md)
+- Later phases: [ROADMAP.md](ROADMAP.md)
+
+Anything not listed under *Scope* is out of scope for the MVP, even if the vision mentions it.
+
+---
+
+## 1. Goal
+
+> Read a German or English text on a phone or laptop, understand difficult words and sentences without leaving the text, hear how they are pronounced, and keep the vocabulary I decided to learn together with the sentence where I met it.
+
+The MVP is a **reader with a vocabulary memory**. It is deliberately not yet adaptive. It creates the deterministic data (documents, sentences, encounters, vocabulary state) that every later adaptive feature depends on.
+
+Success criterion: the author uses it for real reading for several weeks instead of a plain text reader plus a dictionary.
+
+## 2. Scope
+
+| Area | In the MVP |
+|---|---|
+| Library | paste text, choose language and title, see a list of documents, open, rename, delete |
+| Document structure | sections (chapters), paragraphs, sentences, produced deterministically at import |
+| Reader | responsive reading view, section navigation, automatic save and restore of reading position |
+| Selection | select a word, a phrase inside one sentence, or a whole sentence |
+| Vocabulary | save a word or phrase as *Learning*, mark as *Known*, edit headword, delete; list, filter, search |
+| Encounters | every save records the sentence and document where the item was met; visible from the vocabulary page and highlighted in the reader |
+| Explanation | AI-generated contextual explanation of the selection (meaning here, translation, grammar note, suggested headword), stored with provider metadata |
+| Pronunciation | text-to-speech for a word, phrase, or sentence, cached, with normal and slow playback |
+| Account | single personal login with one configured password; every record is owned by a user id |
+
+## 3. Non-goals
+
+These are explicitly **not** part of the MVP. Most return in later phases of the roadmap.
+
+- Text simplification / adaptation to a CEFR level, side-by-side view, vocabulary-aware rewriting (Phase 2)
+- Highlighting of *unknown* words by scanning the whole text against the vocabulary (Phase 2)
+- Review queue, spaced repetition, familiarity scores, statistics (Phase 3)
+- STT, pronunciation feedback, shadowing mode, sentence loops (Phase 4)
+- Full-text or semantic search over reading history, RAG (Phase 5)
+- Lemmatisation or part-of-speech tagging by a linguistic parser
+- EPUB, PDF, or URL import; only pasted plain text
+- Editing document text after import
+- Registration, multiple accounts, sharing, roles
+- Offline mode, PWA, native apps
+- Background jobs, queues, caching layers beyond the database
+- Multiple AI or TTS providers, prompt management UI, provider switching at runtime
+
+## 4. Key terminology
+
+| Term | Meaning in this project |
+|---|---|
+| **Target language** | The language of the text being read: `de` or `en`. |
+| **Explanation language** | The language explanations and translations are written in. One setting per user (default `en`). |
+| **Document** | One imported text with a title and a target language. Immutable after import except for its title. |
+| **Section** | An ordered chapter-like part of a document. Every document has at least one section. |
+| **Paragraph** | A run of sentences separated from others by a blank line. Stored as an index on sentences, not as an entity. |
+| **Sentence** | The smallest addressable text unit. Anchor for reading position, encounters, explanations, and TTS. Produced by a rule-based splitter that is allowed to be imperfect. |
+| **Selection** | A word, a phrase (several consecutive words in one sentence), or a whole sentence chosen by the user. |
+| **Surface form** | The exact text as selected in the sentence, for example `ging`. |
+| **Headword** | The form under which a vocabulary item is stored, for example `gehen`. Defaults to the surface form; the user may edit it; the explanation may suggest one. |
+| **Vocabulary item** | A headword in one target language owned by one user, with a status. A phrase is a vocabulary item whose headword contains spaces. |
+| **Status** | `Learning` (default when saved) or `Known`. A word that is not in the vocabulary is implicitly *new/unknown*. |
+| **Encounter** | The fact that a vocabulary item was saved from a specific sentence, with a snapshot of that sentence and an optional note about its meaning there. |
+| **Explanation** | AI-generated, structured output about a selection in its sentence context, stored together with provider, model, and prompt version. Never authoritative. |
+| **Audio clip** | Cached TTS output for one exact text, language, voice, and provider. |
+
+## 5. User workflows
+
+### W1. Import a text
+
+1. User opens *Library* and chooses *Add text*.
+2. User pastes text, chooses the target language (`de` / `en`), optionally edits the title (prefilled from the first non-empty line, truncated to 120 characters).
+3. On save the text is split into sections, paragraphs, and sentences.
+4. The new document opens in the reader at the first sentence.
+
+### W2. Read and continue
+
+1. Library lists documents, most recently read first, with a progress percentage.
+2. Opening a document restores the last reading position (section and sentence) and scrolls there.
+3. While scrolling, the position is saved automatically.
+4. Sections can be navigated with previous / next and a table of contents.
+
+### W3. Understand a selection
+
+1. In the reader the user taps a word, drags to select a phrase inside one sentence, or uses the sentence action to select the whole sentence.
+2. An action sheet shows the selection and the buttons *Explain*, *Listen*, *Save to Learning* (the last only for words and phrases).
+3. *Explain* shows a structured explanation. A second request for the same selection in the same sentence returns the stored explanation without calling the provider.
+4. *Listen* plays the selection. A second click uses the cached audio.
+
+### W4. Save vocabulary
+
+1. From the action sheet the user chooses *Save to Learning*.
+2. The headword is prefilled with the surface form, or with the headword suggested by the explanation if one was already generated. The meaning note is prefilled from the explanation's meaning-in-context if available. Both are editable.
+3. Saving creates the vocabulary item if it does not exist for this language and records an encounter for this sentence.
+4. The saved surface form is marked in the reader for this sentence.
+
+### W5. Review saved vocabulary
+
+1. *Vocabulary* page lists items, newest first, filterable by language and status, searchable by headword substring.
+2. Each item shows its headword, status, number of encounters, and the note of its latest encounter.
+3. The item detail shows all encounters with the sentence text, document title, and a link that opens the reader at that sentence if the document still exists.
+4. The user can change status, edit the headword, edit an encounter note, delete an encounter, or delete the item.
+
+### W6. Sign in
+
+1. Opening the app without a valid session shows a login page with a single password field.
+2. A correct password creates a long-lived session cookie. There is no registration and no password reset in the app; the password is configuration.
+
+## 6. User stories and acceptance criteria
+
+Criteria are written so that another coding agent can implement them without inventing behaviour. Numbers are product decisions unless marked as *validate*.
+
+### 6.1 Library and import
+
+**S1. As a reader, I can add a text by pasting it.**
+
+- `POST /api/documents` accepts `language` (`de` | `en`), optional `title`, and `text`.
+- Text is normalised before anything else: BOM removed, `\r\n` and `\r` become `\n`, tabs and non-breaking spaces become regular spaces, trailing whitespace on lines removed.
+- Rejected with 400 and an error code when: text is empty after normalisation; text exceeds 1,000,000 characters; language is not `de` or `en`; title exceeds 200 characters.
+- If the user already has a document with the same target language and identical normalised text, the request is rejected with 409 and the existing document id. Titles do not matter for this check.
+- Title default: the first non-empty line, with leading `#` characters removed, trimmed to 120 characters. If the user provides a title it is used unchanged (trimmed).
+- Word count is computed at import as the number of whitespace-separated tokens containing at least one letter or digit, and stored.
+- Response: 201 with the document id, title, language, section count, and word count.
+
+**S2. Section splitting is deterministic and predictable.**
+
+- A section boundary is a line that either starts with one to three `#` followed by a space, or matches, case-insensitively and alone on its line, `^(chapter|kapitel|teil|part)\s+([0-9]+|[ivxlc]+)\b.{0,60}$`.
+- The boundary line becomes the section title (with the `#` prefix removed). Text before the first boundary becomes a section titled with the document title. A document without boundaries has exactly one section titled with the document title.
+- Sections are ordered by position and expose a zero-based `order`.
+- Empty sections (a heading immediately followed by another heading) are dropped.
+
+**S3. Paragraphs and sentences are produced by a rule-based splitter.**
+
+- Paragraphs are separated by one or more blank lines. Single line breaks inside a paragraph are treated as spaces.
+- Sentence boundaries: a `.`, `!`, `?`, or `…` (optionally followed by closing quotes or brackets `"”’)]`) followed by whitespace and then an uppercase letter, an opening quote, or a digit.
+- Not a boundary: a period that ends a token in the abbreviation list for the language (German: `z. B.`, `bzw.`, `usw.`, `Dr.`, `Nr.`, `ca.`, `evtl.`, `Hr.`, `Fr.`; English: `Mr.`, `Mrs.`, `Ms.`, `Dr.`, `e.g.`, `i.e.`, `etc.`, `vs.`), a period inside a number (`3.5`), a period after a single uppercase letter (`J. Smith`), or a period immediately after a token of one to four digits (`am 3. Oktober`, `Kapitel 2. Teil`). The last rule means a sentence that ends with a bare number is merged with the following sentence; that is an accepted cost of not having a linguistic parser.
+- A sentence never spans paragraphs. Each sentence stores `paragraphIndex` (zero-based within the section) and `order` (zero-based within the section).
+- Segmentation errors are acceptable in the MVP. They must never lose or duplicate characters. Losslessness is defined against the *canonical paragraph text*: the paragraph after S1 normalisation, with every line break and run of whitespace replaced by a single space and leading/trailing whitespace removed. Splitting only cuts this string at whitespace positions and trims the pieces; therefore joining the paragraph's sentences with single spaces must reproduce the canonical paragraph text exactly. Tests assert this property.
+- The splitter is a pure function with unit tests covering the rules above for both languages.
+
+**S4. As a reader, I can see my documents.**
+
+- `GET /api/documents` returns the current user's documents ordered by *last activity* descending, where last activity is `ReadingProgress.UpdatedAt` when progress exists and `createdAt` otherwise.
+- Each entry has id, title, language, word count, section count, `createdAt`, and progress as `{ percent, updatedAt }` (percent is a 0–100 integer, see S8) or `null` when the document has never been read.
+- `GET /api/documents/{id}` returns the document header, its sections (id, order, title, sentence count), and the current progress. It is a pure read: no `GET` endpoint changes stored state.
+- `GET /api/documents/{id}/sections/{sectionId}` returns the section with its sentences (id, order, paragraphIndex, text), the ids of the previous and next section, and the encounters recorded in this section (sentence id, surface form, vocabulary item id).
+- Documents of another user return 404, never 403.
+
+**S5. As a reader, I can rename and delete a document.**
+
+- `PATCH /api/documents/{id}` accepts a new title (1–200 characters).
+- `DELETE /api/documents/{id}` removes the document, its sections, sentences, reading progress, and explanations linked to its sentences. Encounters survive: their `sentenceId` becomes null and their snapshot of sentence text and document title remains visible.
+- The reader asks for confirmation before deleting.
+
+### 6.2 Reader and progress
+
+**S6. As a reader, I can read a section comfortably on a phone.**
+
+- Reader route: `/read/{documentId}/{sectionId}`; opening `/read/{documentId}` redirects to the section of the saved position or the first section.
+- Sentences are rendered inline inside paragraphs; a paragraph is a block element; sentence boundaries are not visually marked except when a sentence is selected.
+- The layout works from 360 px width upward: no horizontal scrolling, readable line length, a fixed top bar with the document title and section navigation.
+- Font size can be changed in three steps and is remembered in the browser (local storage only).
+
+**S7. As a reader, I can move between sections.**
+
+- Previous / next buttons and a table-of-contents list with section titles. Navigating to a section scrolls to its first sentence unless it is the section of the saved position, in which case it scrolls to the saved sentence.
+
+**S8. My reading position is saved and restored automatically.**
+
+- Position = the first sentence whose top edge is inside the viewport, evaluated on scroll.
+- The client sends `PUT /api/documents/{id}/progress` with `sectionId` and `sentenceId` at most once every 2 seconds while the position changes, and immediately when the page is hidden or the user navigates away.
+- The server validates that the sentence belongs to the section and the section to the document, otherwise 400. Last write wins.
+- `percent` = floor(100 × (number of sentences in all earlier sections + order of the sentence + 1) / total sentence count). A document whose last sentence has been reached shows 100.
+- Reopening the document scrolls to the saved sentence. If the saved sentence no longer exists (cannot happen while documents are immutable, but guard anyway) the first sentence is used.
+- When the reader opens a section, the client immediately sends one `PUT …/progress` for the position it shows (the saved sentence or the first sentence), so opening a document counts as reading activity and moves it to the top of the library.
+- The library shows the percentage and *Continue* opens the saved position.
+
+### 6.3 Selection
+
+**S9. As a reader, I can select a word, a phrase, or a sentence.**
+
+- Word: a single tap on a token selects it. Tokens are produced client-side with a Unicode-aware pattern: a maximal run of letters, marks, digits, apostrophes (`'` `’`), and hyphens that starts with a letter or digit. Punctuation outside the token is never part of the selection.
+- Phrase: a native text selection whose start and end lie in the same sentence. The selection is expanded to whole tokens and trimmed of surrounding punctuation and whitespace. A selection spanning two sentences is reduced to the part inside the sentence where it started; if that is empty the selection is ignored.
+- Sentence: a long press on a sentence, or a *Sentence* button in the action sheet after a word selection, selects the whole sentence.
+- Selecting shows an action sheet with the selected text, *Explain*, *Listen*, and (words and phrases only) *Save to Learning*. If the selection equals a surface form already saved from this sentence, the button reads *Saved* and opens the vocabulary item instead.
+- The selected sentence is visually highlighted while the action sheet is open.
+- *Validate through usage:* the exact touch gestures. The requirement is that word tap, in-sentence phrase selection, and sentence selection are each reachable on iOS Safari and Android Chrome.
+
+### 6.4 Vocabulary and encounters
+
+**S10. As a learner, I can save a word or phrase with its context.**
+
+- `POST /api/vocabulary` accepts `language`, `headword`, `surfaceForm`, `sentenceId`, and optional `note`.
+- Validation (400 with an error code): surface form must occur in the sentence text (ordinal, case-sensitive substring); headword and surface form 1–100 characters each after trimming and whitespace collapsing; headword must contain at least one letter; sentence must belong to the current user; `language` must equal the document's language.
+- Headword normalisation for identity: trim, collapse internal whitespace to single spaces, lowercase with invariant culture. The original casing is kept for display (`Haus`, not `haus`).
+- If no item with this normalised headword exists for the user and language, one is created with status `Learning`. If it exists, it is reused and its status is unchanged.
+- An encounter is created for (item, sentence) with the surface form, the sentence text, the document title, and the note. If an encounter for the same item and sentence already exists, it is updated with the new note if a note was sent, and no duplicate is created.
+- Response: 200 or 201 with the item (id, headword, status, encounter count) and the encounter id, plus `created: true|false` for the item.
+
+**S11. As a learner, I can browse and manage my vocabulary.**
+
+- `GET /api/vocabulary?language=&status=&search=&page=&pageSize=` returns items ordered by `createdAt` descending, page size default 50, maximum 200. `search` is a case-insensitive substring match on the normalised headword. Each item includes headword, language, status, encounter count, `createdAt`, and the latest encounter's note and sentence text.
+- `GET /api/vocabulary/{id}` returns the item and all encounters ordered by `createdAt` descending, each with surface form, sentence text, document title, note, `sentenceId` (nullable), `documentId` (nullable), and `sectionId` (nullable).
+- `PATCH /api/vocabulary/{id}` accepts `status` (`Learning` | `Known`) and/or `headword`. Changing the headword to one that already exists for this language returns 409; there is no automatic merge in the MVP.
+- `PATCH /api/vocabulary/{id}/encounters/{encounterId}` accepts `note` (0–1000 characters; empty clears it).
+- `DELETE /api/vocabulary/{id}/encounters/{encounterId}` removes one encounter; deleting the last encounter does not delete the item.
+- `DELETE /api/vocabulary/{id}` removes the item and all its encounters.
+- The reader marks surface forms of encounters in the currently displayed section (from S4's section payload). Marking is limited to the exact sentence and surface form of the encounter; the MVP does not scan other sentences.
+
+### 6.5 Explanations
+
+**S12. As a learner, I can ask what a selection means here.**
+
+- `POST /api/explanations` accepts `sentenceId`, `selectedText`, and `kind` (`word` | `phrase` | `sentence`). For `sentence`, `selectedText` must equal the sentence text.
+- Validation: `selectedText` must occur in the sentence (case-sensitive); 1–100 characters for word and phrase; sentence must belong to the user.
+- Context sent to the provider: the sentence, plus the previous and next sentence of the same section when they exist. Total context is capped at 2,000 characters: neighbours are dropped first (next before previous), then the sentence is truncated around the selection.
+- The result is a structured object:
+
+  | Field | Type | Meaning |
+  |---|---|---|
+  | `selectedText` | string | echo of the input |
+  | `headword` | string \| null | suggested dictionary form (lemma) for words and phrases; null for sentences |
+  | `partOfSpeech` | string \| null | short label such as `noun`, `verb`, `separable verb`, `idiom`; null for sentences |
+  | `meaningInContext` | string | what it means in this sentence, in the explanation language |
+  | `translation` | string | translation of the selection into the explanation language |
+  | `targetLanguageExplanation` | string \| null | simple paraphrase in the target language |
+  | `grammarNote` | string \| null | short note when grammar matters here (case, separable prefix, tense, word order) |
+
+- Response also carries metadata: `provider`, `model`, `promptVersion`, `cached` (true when returned from storage), `createdAt`.
+- Storage and reuse: an explanation belongs to the sentence it was requested for. It is stored with a cache key derived from the sentence id, kind, explanation language, prompt version, and the normalised selected text (target language and context are implied by the sentence). A later request with the same key returns the stored result without calling the provider. The same textual sentence in another imported document is a different sentence and gets its own explanation. Deleting a document deletes the explanations of its sentences. A `regenerate: true` flag bypasses the lookup, stores a new row, and becomes the newest result for that key.
+- Failure behaviour: the provider adapter performs at most two attempts of the complete operation (request, response parsing, structured-output validation), retrying only transient HTTP/network failures (timeouts, HTTP 408/429/5xx) and invalid or unparsable structured output. Each attempt has a 30-second timeout. No other layer retries. After the second failed attempt the API returns 503 with error code `explanation_unavailable`, and nothing is stored. The UI shows the error inline with a *Retry* button.
+- The explanation panel shows the fields in the order above, hides null fields, and offers *Save to Learning* prefilled with the suggested headword and meaning-in-context for words and phrases.
+- Explanations are never used to change any stored state automatically. Only the user's explicit save copies values into the vocabulary.
+
+### 6.6 Pronunciation
+
+**S13. As a learner, I can hear a word, phrase, or sentence.**
+
+- `POST /api/speech/clips` accepts `language` and `text` (1–500 characters, whitespace-collapsed). It returns the clip id and content type; the audio itself is fetched from `GET /api/speech/clips/{id}`, which streams the audio with long-lived immutable cache headers.
+- A clip is identified by the hash of provider, voice, language, and normalised text, where normalisation is trim and whitespace collapsing only. Whitespace differences map to the same clip; casing differences produce different clips. A cache hit never calls the provider.
+- The voice per language is server configuration, not a user setting, in the MVP.
+- Playback speed is applied client-side (normal 1.0, slow 0.7). Only one clip per text is generated.
+- The provider adapter performs at most two attempts of the complete operation (request and response handling), retrying only transient HTTP/network failures, with a 30-second timeout per attempt. No other layer retries. After the second failed attempt the API returns 503 with error code `speech_unavailable`.
+- The *Listen* button shows a loading state while the clip is generated and is disabled when the server reports the feature as unavailable (see S15).
+
+### 6.7 Account and settings
+
+**S14. As the only user, I sign in with a configured password.**
+
+- `POST /api/auth/login` with `password`. Comparison is constant-time against the configured value. Success sets an HttpOnly, Secure, SameSite=Lax cookie with a 30-day sliding expiration. Failure returns 401 with a generic message. The endpoint is rate-limited (5 attempts per minute per IP).
+- `POST /api/auth/logout` clears the cookie.
+- Every other `/api/*` endpoint except `/api/health` requires the cookie and returns 401 without it. The SPA redirects to the login page on 401.
+- The application fails to start if no password is configured in a non-development environment.
+
+**S15. The app tells the client which features are available.**
+
+- `GET /api/me` returns the user id, `explanationLanguage`, and `features: { explanations: bool, speech: bool }`. A feature is `false` when its provider is configured as `Fake` in a non-development environment or is missing. The UI hides or disables the corresponding buttons.
+- `PUT /api/me/settings` accepts `explanationLanguage` (BCP-47 language tag, 2–10 characters, for example `en`, `uk`, `ru`, `de`).
+
+## 7. Important edge cases
+
+| Area | Case | Expected behaviour |
+|---|---|---|
+| Import | Text with Windows line endings, BOM, tabs | Normalised as in S1; sentences never contain `\r`. |
+| Import | Only headings, no body text | 400: text contains no sentences. |
+| Import | Very long paragraph without terminal punctuation | One sentence; allowed. |
+| Import | Dialogue with quotes: `„Komm!“, sagte er.` | Boundary after `er.`; not after `Komm!“,` because a comma follows. |
+| Import | `Dr. Müller kam.` / `Mr. Smith left.` | One sentence (abbreviation list). |
+| Import | `Er kam am 3. Oktober.` | Not split at `3.` (period after a short number is never a boundary). |
+| Import | Same text pasted twice | 409 with existing document id; the UI offers to open it. |
+| Import | Same text in a different language | Allowed; separate documents. |
+| Reader | Document with one very long section (whole novel without headings) | Must still open; performance is *validate through usage*; virtual scrolling is a possible follow-up. |
+| Progress | Two tabs open on the same document | Last write wins; no conflict handling. |
+| Selection | Word containing an apostrophe or hyphen (`don't`, `Baden-Württemberg`) | One token. |
+| Selection | Selection starting in one sentence and ending in the next | Clamped to the starting sentence. |
+| Selection | Selection is only punctuation or digits | Explain and Listen allowed; Save is disabled. |
+| Vocabulary | Same headword in `de` and `en` | Two separate items. |
+| Vocabulary | Save `ging` with headword `gehen` from two different documents | One item `gehen` with two encounters and two surface forms. |
+| Vocabulary | Headword edited to collide with an existing item | 409; user is told to delete or merge manually. |
+| Vocabulary | Document deleted after saving | Encounter keeps sentence text and document title; the link to the reader is hidden. |
+| Explanation | Provider returns extra or missing fields | Missing required fields → invalid output; the adapter retries once within its two-attempt limit, then the API returns 503. Unknown extra fields are ignored. |
+| Explanation | Same word selected twice in the same sentence | Second call is served from storage; `cached: true`. |
+| Explanation | Same word in a different sentence | New provider call; different sentence id, different key. |
+| Explanation | Same text imported again as a new document | Every sentence is new; explanations are generated again on request. Nothing is reused across documents. |
+| Explanation | Prompt version bumped in code | Old rows stay for history; new requests generate fresh explanations. |
+| Speech | Same text with different spacing (`guten  Tag` vs `guten Tag`) | Same clip: whitespace is trimmed and collapsed before the cache key is computed. |
+| Speech | Same text with different casing (`IT` vs `it`) | Different clips: casing is significant because it can change pronunciation, especially of abbreviations. |
+| Speech | Provider not configured | `features.speech = false`; button hidden; direct API call returns 503. |
+| Auth | Password changed in configuration | Existing cookies remain valid until expiry; acceptable for a personal deployment. |
+
+## 8. Data that must be persisted
+
+Field-level detail lives in [ARCHITECTURE.md](ARCHITECTURE.md#domain-model). This is the product-level list.
+
+| Record | Owned by user | Purpose |
+|---|---|---|
+| User | – | identity anchor, explanation language |
+| Document | yes | title, language, original normalised text, content hash, word count, created at |
+| Section | via document | order, title |
+| Sentence | via document | order, paragraph index, text |
+| ReadingProgress | yes | one per document: section, sentence, updated at |
+| VocabularyItem | yes | language, headword, normalised headword, status, timestamps |
+| WordEncounter | via item | sentence, section, and document references (all nullable, cleared when the document is deleted), surface form, sentence text snapshot, document title snapshot, note, created at |
+| GeneratedExplanation | yes | cache key, sentence reference (required; deleted with the sentence), kind, selected text, context text, result JSON, provider, model, prompt version, token usage, latency, created at |
+| AudioClip | shared cache | cache key, language, text, provider, voice, content type, audio bytes, created at |
+
+Nothing about the user's password is stored in the database.
+
+## 9. Deliberately postponed
+
+Kept in the roadmap, intentionally absent from the MVP, and not to be prepared for in code beyond what [ARCHITECTURE.md](ARCHITECTURE.md) says about extension points:
+
+- LanguageProfile with CEFR level and per-language settings (arrives with adaptation)
+- Lexeme / lemma / part-of-speech as separate concepts (headword string is enough until review or adaptation needs more)
+- automatic detection of vocabulary items in new texts, unknown-word highlighting
+- review scheduling and familiarity scores
+- adaptation, side-by-side view, evaluation datasets
+- background processing, job status, retries beyond the adapter's two attempts
+- full-text search, embeddings, RAG
+- STT, recording, pronunciation feedback
+- user-selectable voices, TTS speed on the server
+- per-language explanation language, translation-only mode
+- file upload (.txt/.md), URL import, EPUB
+- multi-user identity, registration, OAuth
+
+## 10. Open product questions
+
+These need real usage, not more specification. Defaults are chosen so that coding can start.
+
+| Question | Default for the MVP | How it will be validated |
+|---|---|---|
+| Is sentence-level explanation useful, or is word/phrase enough? | Implement all three kinds; same endpoint | Count how often each kind is used after a few weeks |
+| Is `Known` status used at all without highlighting? | Keep it; it is one enum value | If unused, it stays harmless until Phase 2 needs it |
+| How much context should an explanation receive? | Sentence ± 1 neighbour | Compare explanation quality on pronoun-heavy sentences |
+| Should meaning notes live on the encounter or on the item? | Encounter (meaning depends on context) | See whether notes diverge across encounters |
+| Is server-side TTS worth its cost versus browser speech synthesis? | Server-side with cache | If quality or cost disappoints, a browser fallback is a small frontend-only change |
+| Do long single-section documents need virtual scrolling? | Plain rendering | Import a full public-domain novel and read it on a phone |
+| Which touch gestures are right for word / phrase / sentence selection? | Tap / native selection / long press | Daily use on a phone; adjust freely, the API does not care |

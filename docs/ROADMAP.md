@@ -2,59 +2,11 @@
 
 This roadmap is intentionally conservative. The goal is to reach a useful product quickly and keep advanced AI ideas from blocking the first working version.
 
-## Phase 0: foundation
+The **MVP** (previously "Phase 0: foundation" and "Phase 1: useful reader MVP") is specified in [MVP_SPEC.md](MVP_SPEC.md) and built according to [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Those two documents are the source of truth for the first release; this file describes what comes after it.
 
-Goal: establish a clean project skeleton without overengineering.
+## Phase 1: reader MVP
 
-- ASP.NET Core backend
-- Angular frontend
-- PostgreSQL
-- Docker-based local development
-- basic CI: build, tests, formatting / analyzers
-- initial domain model
-- sample public-domain or synthetic texts
-
-Success criterion:
-
-> A new developer can clone the repository, start the application, and open a sample document.
-
----
-
-## Phase 1: useful reader MVP
-
-Goal: make the application usable for everyday reading before adding complex AI features.
-
-### Documents
-
-- paste or import text
-- document library
-- chapters / sections where available
-- reading progress
-
-### Reader
-
-- responsive/mobile-first reading view
-- select word / phrase / sentence
-- save current reading position
-
-### Vocabulary
-
-- save a selected word or phrase
-- states: new / learning / known
-- show encounters in context
-- basic list and search
-
-### Language help
-
-- contextual explanation for selected text
-- optional translation
-- TTS for selected word or sentence
-
-### Testing
-
-- domain unit tests
-- API integration tests
-- database integration tests where useful
+See [MVP_SPEC.md](MVP_SPEC.md).
 
 Success criterion:
 
@@ -192,48 +144,9 @@ This phase should only be attempted once enough real usage data exists.
 
 ---
 
-# Suggested first implementation slice
-
-A small but presentable first release could include only:
-
-```text
-1. Import/paste German or English text
-2. Read it in a clean responsive UI
-3. Select a word or sentence
-4. Get contextual explanation
-5. Play pronunciation via TTS
-6. Add a word to Learning
-7. View saved vocabulary and source sentences
-8. Persist reading progress
-```
-
-This is enough to validate whether the application is personally useful before building adaptation, RAG, STT, or sophisticated spaced repetition.
-
 # Architecture guardrails
 
-Avoid introducing a technology until a concrete requirement justifies it.
-
-Good early choices:
-
-- modular ASP.NET Core application
-- PostgreSQL
-- EF Core
-- Angular
-- background processing only for operations that are actually long-running
-- provider interfaces around AI / TTS integrations
-- Testcontainers for integration testing
-- Docker Compose for local dependencies
-
-Probably unnecessary at the beginning:
-
-- Kubernetes
-- Kafka
-- event sourcing
-- generic workflow engine
-- separate vector database
-- multiple microservices
-- elaborate CQRS infrastructure
-- multiple LLM providers before one workflow is proven
+Avoid introducing a technology until a concrete requirement justifies it. The v1 architecture and the list of things deliberately not built are in [ARCHITECTURE.md](ARCHITECTURE.md); the reasoning is in [DECISIONS.md](DECISIONS.md).
 
 # Portfolio checkpoints
 
@@ -241,7 +154,7 @@ The repository becomes portfolio-worthy before the full roadmap is complete.
 
 ## Checkpoint A
 
-Reader MVP + clean README + Docker + tests + CI.
+Reader MVP + clean README + Docker + tests + CI. Reached at the end of [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 Signal: full-stack product engineering.
 
