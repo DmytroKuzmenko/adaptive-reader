@@ -34,6 +34,16 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseNpgsql(connectionString);
 });
 
+// Fail closed: until real authentication exists (Slice 5), every request acts as the seeded user, so the
+// application must not start anywhere that could be reachable by someone else.
+if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException(
+        $"Refusing to start in the '{builder.Environment.EnvironmentName}' environment: authentication is not " +
+        "implemented yet, so all requests would share the seeded user (SeededCurrentUser). " +
+        "Run in Development, or wait for the authentication slice.");
+}
+
 builder.Services.AddScoped<ICurrentUser, SeededCurrentUser>();
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context => ErrorCodes.EnsureCode(context.ProblemDetails));

@@ -65,7 +65,7 @@ docker compose up -d
 dotnet run --project src/AdaptiveReader.Api
 ```
 
-The API listens on `http://localhost:5000`. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
+The API listens on `http://localhost:5000`. Until authentication arrives (Slice 5) the API refuses to start in any environment other than Development, because every request acts as the seeded user. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
 
 Try it:
 

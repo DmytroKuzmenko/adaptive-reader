@@ -272,7 +272,7 @@ The API is the contract between backend and frontend. It is documented by the ge
 ## 8. Authentication and ownership
 
 - **Personal first version**: one password in configuration, cookie authentication built into ASP.NET Core (no ASP.NET Identity, no user table with credentials). `POST /api/auth/login` compares the password in constant time and issues a 30-day sliding cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). Rate-limited with the built-in rate limiter.
-- **Current user**: `ICurrentUser` exposes the user id. Until the auth slice it returns the seeded user; after it, the id comes from the cookie principal. All module code depends only on `ICurrentUser`.
+- **Current user**: `ICurrentUser` exposes the user id. Until the auth slice it returns the seeded user, and the host refuses to start outside `Development` and `Testing` so that the shared identity can never be exposed; after it, the id comes from the cookie principal. All module code depends only on `ICurrentUser`.
 - **Multi-user readiness without SaaS features**: every root entity has `UserId`, every query filters by it, and the seeded user is a real row. Adding real users later means replacing the login endpoint and seeding more `User` rows. No roles, no tenant abstractions, no admin UI.
 - CSRF: the SPA and API are same-origin, CORS is **not** enabled for any origin, the cookie is `SameSite=Lax`, and all mutating endpoints require `Content-Type: application/json`, which cross-origin forms cannot send. If cross-origin API access is ever introduced, CSRF protection must be revisited (anti-forgery tokens or a custom-header requirement) before enabling CORS.
 
