@@ -4,7 +4,7 @@ Adaptive Reader is a personal language-learning reader for German and English.
 
 The goal is to turn normal reading into an adaptive learning process: the application should understand the learner's current vocabulary, help with pronunciation and comprehension, simplify difficult passages when needed, and deliberately reuse words that are due for review.
 
-> Status: backend walking skeleton (Slice 1) is implemented: the API serves two synthetic sample documents from PostgreSQL. There is no frontend yet. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
+> Status: the backend walking skeleton (Slice 1) and the Angular reader (Slice 2) are implemented: the API serves two synthetic sample documents from PostgreSQL and the web app lets you browse and read them. Importing and reading progress are not built yet. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
 
 ## Core idea
 
@@ -55,7 +55,7 @@ AI supports the learning workflow; it is not the product. Deterministic data (do
 
 ## Run locally
 
-Requirements: the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Docker (for PostgreSQL and the integration tests). No frontend exists yet (Slice 2).
+Requirements: the [.NET 10 SDK](https://dotnet.microsoft.com/download), Node.js 22 with npm, and Docker (for PostgreSQL and the integration tests).
 
 ```bash
 # 1. Start PostgreSQL (data lives in the named volume `postgres-data`)
@@ -67,7 +67,24 @@ dotnet run --project src/AdaptiveReader.Api
 
 The API listens on `http://localhost:5000`. Until authentication arrives (Slice 5) the API refuses to start in any environment other than Development, because every request acts as the seeded user. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
 
-Try it:
+Run the web app (second terminal; it proxies `/api` to the API on port 5000):
+
+```bash
+cd web
+npm ci
+npm start
+```
+
+Open `http://localhost:4200`. Frontend checks: `npm run build` and `npm test -- --watch=false`.
+
+After changing an API endpoint, refresh the OpenAPI snapshot and the TypeScript types:
+
+```bash
+UPDATE_OPENAPI=1 dotnet test tests/AdaptiveReader.Api.Tests --filter OpenApiSnapshotTests
+cd web && npm run api:types
+```
+
+Try the API directly:
 
 ```bash
 curl http://localhost:5000/api/health

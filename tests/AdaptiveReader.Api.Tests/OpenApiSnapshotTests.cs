@@ -29,10 +29,15 @@ public sealed class OpenApiSnapshotTests(ApiFixture fixture)
         }
 
         var expected = File.Exists(path) ? (await File.ReadAllTextAsync(path)).ReplaceLineEndings("\n") : string.Empty;
+        if (expected != actual)
+        {
+            // Git-ignored; CI prints `diff` against the committed file.
+            await File.WriteAllTextAsync(Path.ChangeExtension(path, ".actual.json"), actual);
+        }
+
         Assert.True(
             expected == actual,
-            "web/openapi/v1.json is stale. Regenerate it (see the class comment). Current document:\n"
-            + "-----BEGIN OPENAPI-----\n" + actual + "-----END OPENAPI-----");
+            "web/openapi/v1.json is stale. Regenerate it (see the class comment); the new document was written to web/openapi/v1.actual.json.");
     }
 
     private static string FindRepositoryRoot()

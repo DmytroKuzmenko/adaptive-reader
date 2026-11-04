@@ -1,0 +1,69 @@
+.shell {
+  min-height: 100vh;
+}
+
+.toc {
+  width: min(20rem, 85vw);
+}
+
+.toc-section {
+  padding: 16px;
+}
+
+.toc-heading {
+  margin: 0 0 8px;
+  font: var(--mat-sys-title-medium);
+}
+
+.wrap {
+  white-space: normal;
+}
+
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--mat-sys-title-medium);
+}
+
+.page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.text {
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.section-title {
+  font: var(--mat-sys-headline-small);
+  margin: 8px 0 16px;
+}
+
+.text p {
+  margin: 0 0 1em;
+}
+
+.pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 16px 0 32px;
+}
+
+.state {
+  padding: 32px 0;
+  text-align: center;
+}

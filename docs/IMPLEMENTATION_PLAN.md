@@ -48,7 +48,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 2 ☐ Angular reader shows the sample documents
+## Slice 2 ◐ Angular reader shows the sample documents
 
 **User-visible outcome.** Open `http://localhost:4200`, see the library list, open a document, read a section on a phone-sized viewport, move between sections.
 
@@ -70,6 +70,8 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - No horizontal scrolling on the reader page.
 
 **Depends on.** Slice 1.
+
+**Status.** Implemented, awaiting merge (PR stacked on Slice 1). Deviation: the API types come from a committed OpenAPI snapshot (`web/openapi/v1.json`, verified by an Api.Tests snapshot test) instead of a running server; `npm run api:types` generates `schema.d.ts` from it. The API now rejects numbers sent as JSON strings. Pending manual check: the 360 px layout and no-horizontal-scroll criterion in browser dev tools, desktop Chrome and a real phone.
 
 ---
 

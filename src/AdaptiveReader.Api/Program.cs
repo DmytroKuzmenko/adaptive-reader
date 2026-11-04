@@ -1,6 +1,7 @@
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Persistence;
 using AdaptiveReader.Core.Users;
+using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -43,6 +44,10 @@ if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("
         "implemented yet, so all requests would share the seeded user (SeededCurrentUser). " +
         "Run in Development, or wait for the authentication slice.");
 }
+
+// Numbers are JSON numbers only (no "12" strings); this also keeps the OpenAPI types plain `number`.
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 
 builder.Services.AddScoped<ICurrentUser, SeededCurrentUser>();
 builder.Services.AddProblemDetails(options =>

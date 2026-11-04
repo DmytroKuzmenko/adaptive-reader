@@ -1,0 +1,21 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+.content {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 8px 24px;
+}
+
+.state {
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.doc-title {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

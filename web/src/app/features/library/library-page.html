@@ -1,0 +1,34 @@
+<mat-toolbar class="bar">
+  <span class="title">Library</span>
+</mat-toolbar>
+
+@if (documents.isLoading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading documents" />
+}
+
+<main class="content">
+  @if (documents.error()) {
+    <section class="state" role="alert">
+      <p>{{ errorMessage() }}</p>
+      <button mat-flat-button type="button" (click)="documents.reload()">Try again</button>
+    </section>
+  } @else if (documents.hasValue()) {
+    @if (documents.value().length === 0) {
+      <section class="state">
+        <p>Your library is empty.</p>
+      </section>
+    } @else {
+      <mat-nav-list>
+        @for (doc of documents.value(); track doc.id) {
+          <a mat-list-item [routerLink]="['/read', doc.id]" class="doc">
+            <span matListItemTitle class="doc-title">{{ doc.title }}</span>
+            <span matListItemLine>
+              {{ languageLabel(doc.language) }} · {{ doc.wordCount | number }} words · {{ doc.sectionCount }}
+              {{ doc.sectionCount === 1 ? 'section' : 'sections' }}
+            </span>
+          </a>
+        }
+      </mat-nav-list>
+    }
+  }
+</main>
