@@ -175,7 +175,7 @@ Nothing unique to #3 remains worth keeping. PR #3 can be closed as superseded an
 - The CI workflow only runs on pull requests and pushes to `main`.
 - Slice checkboxes in `IMPLEMENTATION_PLAN.md` stay ◐ until merge, per the plan's own rule. After the merge they can be ticked (S1–S4) in one small docs commit.
 
-### Merge and cleanup plan (nothing below has been executed)
+### Merge and cleanup plan (as planned before execution; the actual outcome is in "Merge and cleanup outcome" below)
 
 Back up first; these are the heads at the time of writing:
 
@@ -213,6 +213,55 @@ claude/adaptive-reader-consolidate-slices-gp265f   (#5 + fixes + this doc)
 Do **not** delete any branch that is still the base of an open PR; with step 3 the only remaining base is `main`. Verify each deletion with `git merge-base --is-ancestor origin/<branch> origin/main` before deleting (the check does not apply to `feat/mvp-slice-3-document-api`, which is deliberately not merged).
 
 8. Tick S1–S4 in `IMPLEMENTATION_PLAN.md` (docs-only commit on `main` or the first Slice 5 branch), then start Slice 5 from a fresh branch off `main`.
+
+## Merge and cleanup outcome (2026-11-04)
+
+**Slices 1–4 are merged. Branch cleanup is only partly done.**
+
+| Item | Result |
+|---|---|
+| Docs corrections before the merge | Pushed as `d347233` (`ARCHITECTURE.md` now says `duplicate_document`; this handoff no longer claims stacked PRs are marked merged automatically). CI on `d347233`: backend ✅ frontend ✅ |
+| Retargeted to `main` | PRs #2 and #4 (#5 had been retargeted before; #1 already targeted `main`) |
+| Merge | PR #5 merged with a **merge commit** (no squash or rebase), guarded by `expectedHeadSha = d347233`. Final `main` = `80440356e1a9b29490e09d7887cd42da354df515`, parents `0273a67` and `d347233`; its tree equals the CI-verified head |
+| CI on `main` at `8044035` | Backend build and tests ✅, Frontend build and tests ✅ |
+| PR #1, #2, #4, #5 | `merged` — GitHub marked #1, #2 and #4 merged automatically once their bases were `main` and their heads were ancestors; none had to be closed by hand |
+| PR #3 | **Closed, not merged**, as superseded (comment explains what was ported) |
+| Slices 1–4 and every consolidation fix in `main` | Verified: all slice commits and fix commits are ancestors of `main`; the fail-closed guard, `SeededCurrentUser` registration, `ThrowOnBadRequest = false`, the `[formGroup]` rename dialog and its spec, the ported tests and both migrations are in `main`'s tree |
+| Authentication startup guard | **Unchanged** and still enforced |
+
+### Not done: archival tag and branch deletion
+
+The session could not write tags or delete branches. `git push` of the tag `archive/pr-3-alt-slice-3-backend` was answered with **HTTP 403**, and every `git push --delete` was refused with the same "remote end hung up" signature. This was not retried or worked around. Consequently **nothing was deleted** and **no tag exists**:
+
+| Branch | SHA | State | Safe to delete? |
+|---|---|---|---|
+| `feat/mvp-slice-1-backend` | `2f50149` | ancestor of `main` | yes |
+| `feat/mvp-slice-2-angular-reader` | `c5c8f7d` | ancestor of `main` | yes |
+| `feat/mvp-slice-3-import` | `3683b39` | ancestor of `main` | yes |
+| `feat/mvp-slice-4-progress` | `d347233` | ancestor of `main` | yes |
+| `claude/adaptive-reader-consolidate-slices-gp265f` | `d347233` | ancestor of `main` | yes |
+| `feat/mvp-slice-3-document-api` | `81ea7ea` | **not** in `main` | **only after the archival tag is pushed** |
+
+No open PR remains, so no branch is a base of an open PR. To finish, run from a machine with push rights (tags first, then verify, then delete):
+
+```bash
+git fetch origin
+git tag -a archive/pr-3-alt-slice-3-backend 81ea7eae161ae4c1e776fdcdce23f0bf10783300 -m "Archive of superseded PR #3 (alternative Slice 3 backend); useful tests ported in PR #5"
+git push origin archive/pr-3-alt-slice-3-backend
+git ls-remote --tags origin archive/pr-3-alt-slice-3-backend
+git push origin --delete feat/mvp-slice-1-backend feat/mvp-slice-2-angular-reader feat/mvp-slice-3-import feat/mvp-slice-4-progress claude/adaptive-reader-consolidate-slices-gp265f
+git push origin --delete feat/mvp-slice-3-document-api
+```
+
+Run the last command only once the `ls-remote` line prints the tag. Until then `81ea7ea` is also reachable through `refs/pull/3/head`.
+
+## Remaining issues
+
+- Archival tag and the six branch deletions above (blocked by the session's push permissions, not by repository state).
+- Authentication is absent (Slice 5); the startup guard must stay until it exists.
+- No physical-device, Safari or Firefox check yet; the tab-hide check simulated `visibilitychange`.
+- `index.html` loads fonts from Google Fonts.
+- Branch protection on `main` could not be inspected with the session token.
 
 ## Next implementation: S5 authentication
 

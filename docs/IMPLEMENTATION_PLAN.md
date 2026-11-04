@@ -5,7 +5,7 @@ Each slice ends with a runnable repository and a user-visible result. A Claude C
 
 Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkbox when a slice is merged.
 
-> **Cloud implementation checkpoint (2026-11-04):** Slices 1–4 have green CI on stacked Draft PRs #1 → #2 → #4 → #5 and were smoke-tested locally on 2026-11-04 (migrations, browser at 360px); they are not yet merged. A separate PR #3 contains a divergent S3 backend and distinct tests; do not merge it into the stack. See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the reconciliation and cleanup gates. Slice checkboxes remain ◐ until merge and validation.
+> **Status (2026-11-04):** Slices 1–4 are merged into `main` (merge commit `80440356e1a9b29490e09d7887cd42da354df515` of PR #5; CI green on `main`) after local verification of the migrations and a 360px browser run. The alternative Slice 3 backend (PR #3) is closed as superseded. Slice 5 is next. See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the evidence, the remaining branch cleanup, and the open items.
 
 ## Definition of done for every slice
 
@@ -19,7 +19,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 1 ◐ Backend walking skeleton: the sample document exists and can be fetched
+## Slice 1 ☑ Backend walking skeleton: the sample document exists and can be fetched
 
 **User-visible outcome.** `curl` (or the OpenAPI page) lists one seeded German and one seeded English public-domain document and returns a section with its sentences. Database runs in Docker. CI runs tests.
 
@@ -50,7 +50,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 2 ◐ Angular reader shows the sample documents
+## Slice 2 ☑ Angular reader shows the sample documents
 
 **User-visible outcome.** Open `http://localhost:4200`, see the library list, open a document, read a section on a phone-sized viewport, move between sections.
 
@@ -77,7 +77,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 3 ◐ Paste a text and open it from the library
+## Slice 3 ☑ Paste a text and open it from the library
 
 **User-visible outcome.** *Add text* form: paste, choose language, edit title, save; the document opens in the reader; it appears in the library; it can be renamed and deleted.
 
@@ -98,7 +98,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 4 ◐ Reading position is saved and restored
+## Slice 4 ☑ Reading position is saved and restored
 
 **User-visible outcome.** Scroll, close the tab, reopen the document: the reader returns to the same sentence. The library shows a percentage and a *Continue* action.
 
