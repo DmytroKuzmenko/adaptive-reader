@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore AdaptiveReader.sln
+
+      - name: Build
+        run: dotnet build AdaptiveReader.sln --configuration Release --no-restore
+
+      # Core.Tests need no infrastructure; Api.Tests start PostgreSQL through Testcontainers (Docker is available on the runner).
+      - name: Unit tests
+        run: dotnet test tests/AdaptiveReader.Core.Tests --configuration Release --no-build --logger "trx;LogFileName=core-tests.trx"
+
+      - name: Integration tests
+        run: dotnet test tests/AdaptiveReader.Api.Tests --configuration Release --no-build --logger "trx;LogFileName=api-tests.trx"
+
+      - name: Show OpenAPI snapshot diff
+        if: failure()
+        run: diff -u web/openapi/v1.json web/openapi/v1.actual.json || true
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+          if-no-files-found: ignore
+
+  frontend:
+    name: Frontend build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      # The backend job verifies web/openapi/v1.json against the API; this verifies the types derived from it.
+      - name: Check generated API types are up to date
+        run: |
+          npm run api:types
+          git diff --exit-code -- src/app/core/api/schema.d.ts
+
+      - name: Build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test -- --watch=false

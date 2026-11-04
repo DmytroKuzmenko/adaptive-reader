@@ -1,0 +1,77 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  gap: 8px;
+}
+
+.title {
+  flex: 1;
+  font: var(--mat-sys-title-large);
+}
+
+.content {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0 8px 24px;
+}
+
+.state {
+  padding: 32px 16px;
+  text-align: center;
+}
+
+.docs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.doc {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.doc-title {
+  font: var(--mat-sys-title-medium);
+  overflow-wrap: anywhere;
+}
+
+.doc-meta {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.doc-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+
+  mat-progress-bar {
+    flex: 1;
+  }
+}
+
+.percent {
+  font: var(--mat-sys-label-small);
+  min-width: 2.5rem;
+  text-align: end;
+}
+
+.continue {
+  flex: none;
+}

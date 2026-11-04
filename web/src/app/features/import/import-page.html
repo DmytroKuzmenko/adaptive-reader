@@ -1,0 +1,50 @@
+<mat-toolbar class="bar">
+  <a mat-icon-button routerLink="/library" aria-label="Back to library"><mat-icon>arrow_back</mat-icon></a>
+  <span class="title">Add text</span>
+</mat-toolbar>
+
+@if (saving()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Importing" />
+}
+
+<main class="content">
+  <form [formGroup]="form" (ngSubmit)="submit()" class="form" novalidate>
+    <mat-form-field>
+      <mat-label>Language of the text</mat-label>
+      <select matNativeControl formControlName="language" (change)="setLanguage($any($event.target).value)">
+        <option value="en">English</option>
+        <option value="de">Deutsch</option>
+      </select>
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Title (optional)</mat-label>
+      <input matInput formControlName="title" autocomplete="off" />
+      <mat-hint>Defaults to the first line of the text.</mat-hint>
+      @if (form.controls.title.hasError('maxlength')) {
+        <mat-error>The title can have at most {{ maxTitle }} characters.</mat-error>
+      }
+    </mat-form-field>
+
+    <mat-form-field>
+      <mat-label>Text</mat-label>
+      <textarea matInput formControlName="text" rows="12" placeholder="Paste German or English text here"></textarea>
+      @if (form.controls.text.hasError('blank')) {
+        <mat-error>Paste some text to import.</mat-error>
+      } @else if (form.controls.text.hasError('maxlength')) {
+        <mat-error>The text can have at most {{ maxText }} characters.</mat-error>
+      }
+    </mat-form-field>
+
+    @if (error(); as err) {
+      <section class="problem" role="alert">
+        <p>{{ err.message }}</p>
+        @if (err.code === 'duplicate_document' && err.documentId) {
+          <a mat-stroked-button [routerLink]="['/read', err.documentId]">Open existing document</a>
+        }
+      </section>
+    }
+
+    <button mat-flat-button type="submit" [disabled]="saving()">Import</button>
+  </form>
+</main>

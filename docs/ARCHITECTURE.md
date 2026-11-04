@@ -108,7 +108,7 @@ Minimal APIs, one `Map<Module>Endpoints()` extension per module, all under `/api
 
 Conventions:
 
-- Errors are RFC 9457 `ProblemDetails` with an extra `code` property (`document_duplicate`, `explanation_unavailable`, `speech_unavailable`, `validation_failed`, …). Codes are listed in one static class.
+- Errors are RFC 9457 `ProblemDetails` with an extra `code` property (`duplicate_document`, `explanation_unavailable`, `speech_unavailable`, `validation_failed`, …). Codes are listed in one static class. The class is `ErrorCodes` in `AdaptiveReader.Api/Endpoints`; ProblemDetails produced by the framework (unknown route, unhandled exception) get a generic code (`not_found`, `internal_error`, …) so that every error response carries one.
 - Resources of another user are `404`.
 - `GET /api/health` is anonymous and checks the database connection.
 - OpenAPI document generated in development; the frontend derives TypeScript types from it (see §7).
@@ -175,7 +175,7 @@ erDiagram
 | `User` | `Id`, `ExplanationLanguage`, `CreatedAt` | One row seeded. No credentials stored. |
 | `Document` | `Id`, `UserId`, `Title`, `Language` (`de`/`en`), `NormalizedText`, `ContentHash` (SHA-256 of language + text), `WordCount`, `CreatedAt` | Unique `(UserId, ContentHash)`. Immutable except `Title`. Library ordering uses `ReadingProgress.UpdatedAt`, falling back to `CreatedAt`. |
 | `Section` | `Id`, `DocumentId`, `Order`, `Title` | Unique `(DocumentId, Order)`. Cascade delete. |
-| `Sentence` | `Id`, `SectionId`, `Order`, `ParagraphIndex`, `Text` | Unique `(SectionId, Order)`. Cascade delete. Index on `SectionId`. |
+| `Sentence` | `Id`, `SectionId`, `Order`, `ParagraphIndex`, `Text` | Unique `(SectionId, Order)`, which also serves lookups by `SectionId`, so there is no separate index. Cascade delete. |
 | `ReadingProgress` | PK `(UserId, DocumentId)`, `SectionId`, `SentenceId`, `UpdatedAt` | Cascade delete with the document. |
 | `VocabularyItem` | `Id`, `UserId`, `Language`, `Headword`, `NormalizedHeadword`, `Status`, `CreatedAt`, `UpdatedAt` | Unique `(UserId, Language, NormalizedHeadword)`. |
 | `WordEncounter` | `Id`, `VocabularyItemId`, `SentenceId?`, `SurfaceForm`, `SentenceText`, `DocumentTitle`, `DocumentId?`, `SectionId?`, `Note?`, `CreatedAt` | Cascade delete with the item; `SentenceId`, `DocumentId`, `SectionId` set null when the document is deleted. Unique `(VocabularyItemId, SentenceId)` where `SentenceId` is not null. |
@@ -272,7 +272,7 @@ The API is the contract between backend and frontend. It is documented by the ge
 ## 8. Authentication and ownership
 
 - **Personal first version**: one password in configuration, cookie authentication built into ASP.NET Core (no ASP.NET Identity, no user table with credentials). `POST /api/auth/login` compares the password in constant time and issues a 30-day sliding cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). Rate-limited with the built-in rate limiter.
-- **Current user**: `ICurrentUser` exposes the user id. Until the auth slice it returns the seeded user; after it, the id comes from the cookie principal. All module code depends only on `ICurrentUser`.
+- **Current user**: `ICurrentUser` exposes the user id. Until the auth slice it returns the seeded user, and the host refuses to start outside `Development` and `Testing` so that the shared identity can never be exposed; after it, the id comes from the cookie principal. All module code depends only on `ICurrentUser`.
 - **Multi-user readiness without SaaS features**: every root entity has `UserId`, every query filters by it, and the seeded user is a real row. Adding real users later means replacing the login endpoint and seeding more `User` rows. No roles, no tenant abstractions, no admin UI.
 - CSRF: the SPA and API are same-origin, CORS is **not** enabled for any origin, the cookie is `SameSite=Lax`, and all mutating endpoints require `Content-Type: application/json`, which cross-origin forms cannot send. If cross-origin API access is ever introduced, CSRF protection must be revisited (anti-forgery tokens or a custom-header requirement) before enabling CORS.
 
@@ -291,7 +291,7 @@ Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`
 ## 10. Local development
 
 - `compose.yaml` starts PostgreSQL with a named volume. Nothing else runs in Docker during development.
-- Backend: `dotnet run --project src/AdaptiveReader.Api` on `https://localhost:5001`; applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty.
+- Backend: `dotnet run --project src/AdaptiveReader.Api` on `http://localhost:5000` (the `https` launch profile serves `https://localhost:5001`); applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty.
 - Frontend: `npm start` in `web/` on `http://localhost:4200` with a proxy configuration that forwards `/api` to the backend, so the cookie is same-origin.
 - Providers default to `Fake` in the `Development` environment; real keys go into `dotnet user-secrets`.
 - Single `README` section "Run locally" with those three commands is part of the definition of done for the first slice.

@@ -1,0 +1,97 @@
+<mat-sidenav-container class="shell">
+  <mat-sidenav #toc mode="over" position="end" class="toc" autoFocus="false">
+    <section class="toc-section">
+      <h2 class="toc-heading">Text size</h2>
+      <mat-button-toggle-group
+        aria-label="Text size"
+        [value]="fontSize.current()"
+        (change)="setFontSize($event.value)"
+      >
+        @for (step of steps; track step) {
+          <mat-button-toggle [value]="step">{{ step }}</mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+    </section>
+    <section class="toc-section">
+      <h2 class="toc-heading">Contents</h2>
+      @if (doc(); as doc) {
+        <mat-nav-list>
+          @for (item of doc.sections; track item.id) {
+            <a
+              mat-list-item
+              [routerLink]="['/read', doc.id, item.id]"
+              [activated]="item.id === sectionId()"
+              (click)="toc.close()"
+            >
+              <span matListItemTitle class="wrap">{{ item.title }}</span>
+            </a>
+          }
+        </mat-nav-list>
+      }
+    </section>
+  </mat-sidenav>
+
+  <mat-sidenav-content>
+    <mat-toolbar class="bar">
+      <a mat-icon-button routerLink="/library" aria-label="Back to library"><mat-icon>arrow_back</mat-icon></a>
+      <span class="title">{{ doc()?.title ?? '' }}</span>
+      @if (current(); as current) {
+        <a
+          mat-icon-button
+          [routerLink]="current.previousSectionId ? ['/read', current.documentId, current.previousSectionId] : null"
+          [disabled]="!current.previousSectionId"
+          aria-label="Previous section"
+          ><mat-icon>chevron_left</mat-icon></a
+        >
+        <a
+          mat-icon-button
+          [routerLink]="current.nextSectionId ? ['/read', current.documentId, current.nextSectionId] : null"
+          [disabled]="!current.nextSectionId"
+          aria-label="Next section"
+          ><mat-icon>chevron_right</mat-icon></a
+        >
+      }
+      <button mat-icon-button type="button" aria-label="Contents and text size" (click)="toc.toggle()">
+        <mat-icon>menu_book</mat-icon>
+      </button>
+    </mat-toolbar>
+
+    @if (loading()) {
+      <mat-progress-bar mode="indeterminate" aria-label="Loading" />
+    }
+
+    <main class="page">
+      @if (error(); as err) {
+        <section class="state" role="alert">
+          <p>{{ err.message }}</p>
+          @if (err.status === 404) {
+            <a mat-flat-button routerLink="/library">Back to library</a>
+          } @else {
+            <button mat-flat-button type="button" (click)="reload()">Try again</button>
+          }
+        </section>
+      } @else if (current(); as current) {
+        <article class="text" [style.font-size.rem]="fontSize.rem()">
+          <h1 class="section-title">{{ current.title }}</h1>
+          @for (paragraph of paragraphs(); track paragraph.index) {
+            <p>
+              @for (sentence of paragraph.sentences; track sentence.id) {
+                <span class="sentence" [attr.data-sentence-id]="sentence.id">{{ sentence.text }}</span>&ngsp;
+              }
+            </p>
+          }
+        </article>
+        <nav class="pager" aria-label="Section navigation">
+          @if (current.previousSectionId) {
+            <a mat-stroked-button [routerLink]="['/read', current.documentId, current.previousSectionId]">Previous</a>
+          } @else {
+            <span></span>
+          }
+          @if (current.nextSectionId) {
+            <a mat-flat-button [routerLink]="['/read', current.documentId, current.nextSectionId]">Next</a>
+          }
+        </nav>
+      }
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

@@ -5,6 +5,8 @@ Each slice ends with a runnable repository and a user-visible result. A Claude C
 
 Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkbox when a slice is merged.
 
+> **Cloud implementation checkpoint (2026-11-04):** Slices 1–4 have green CI on stacked Draft PRs #1 → #2 → #4 → #5 and were smoke-tested locally on 2026-11-04 (migrations, browser at 360px); they are not yet merged. A separate PR #3 contains a divergent S3 backend and distinct tests; do not merge it into the stack. See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the reconciliation and cleanup gates. Slice checkboxes remain ◐ until merge and validation.
+
 ## Definition of done for every slice
 
 - `dotnet build` and `dotnet test` pass; `npm run build` and `npm test` pass (from the slice that introduces the frontend).
@@ -17,7 +19,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 1 ☐ Backend walking skeleton: the sample document exists and can be fetched
+## Slice 1 ◐ Backend walking skeleton: the sample document exists and can be fetched
 
 **User-visible outcome.** `curl` (or the OpenAPI page) lists one seeded German and one seeded English public-domain document and returns a section with its sentences. Database runs in Docker. CI runs tests.
 
@@ -48,7 +50,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 2 ☐ Angular reader shows the sample documents
+## Slice 2 ◐ Angular reader shows the sample documents
 
 **User-visible outcome.** Open `http://localhost:4200`, see the library list, open a document, read a section on a phone-sized viewport, move between sections.
 
@@ -71,9 +73,11 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 **Depends on.** Slice 1.
 
+**Status.** Implemented, awaiting merge (PR stacked on Slice 1). Deviation: the API types come from a committed OpenAPI snapshot (`web/openapi/v1.json`, verified by an Api.Tests snapshot test) instead of a running server; `npm run api:types` generates `schema.d.ts` from it. The API now rejects numbers sent as JSON strings. Pending manual check: the 360 px layout and no-horizontal-scroll criterion in browser dev tools, desktop Chrome and a real phone.
+
 ---
 
-## Slice 3 ☐ Paste a text and open it from the library
+## Slice 3 ◐ Paste a text and open it from the library
 
 **User-visible outcome.** *Add text* form: paste, choose language, edit title, save; the document opens in the reader; it appears in the library; it can be renamed and deleted.
 
@@ -94,7 +98,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 4 ☐ Reading position is saved and restored
+## Slice 4 ◐ Reading position is saved and restored
 
 **User-visible outcome.** Scroll, close the tab, reopen the document: the reader returns to the same sentence. The library shows a percentage and a *Continue* action.
 
@@ -112,6 +116,8 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Frontend unit: throttle/flush logic.
 
 **Acceptance criteria.** S7 and S8 in full.
+
+**Status.** Implemented, awaiting merge (stacked on Slice 3). Notes: migration 2 (`AddReadingProgress`) is hand-written without a Designer file because no .NET SDK was available when it was written; the model snapshot is updated and an integration test fails if migrations and model disagree. Progress `PUT`s use `fetch` with `keepalive` so they survive the page being hidden. Pending manual check: scroll/restore behaviour in a real browser (IntersectionObserver is not available in the unit-test environment, so the tracker's DOM wiring is not unit-tested).
 
 **Depends on.** Slice 3.
 
