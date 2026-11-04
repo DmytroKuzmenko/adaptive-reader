@@ -63,7 +63,8 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
     await DevelopmentSeeder.MigrateAndSeedAsync(db, Path.Combine(AppContext.BaseDirectory, "samples"), logger);
 }
 
-if (app.Environment.IsDevelopment())
+// The integration tests compare the document with the committed snapshot web/openapi/v1.json (ARCHITECTURE section 7).
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
 {
     app.MapOpenApi();
 }
