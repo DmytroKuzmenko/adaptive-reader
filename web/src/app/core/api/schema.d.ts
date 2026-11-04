@@ -29,7 +29,7 @@ export interface paths {
         };
         get: operations["ListDocuments"];
         put?: never;
-        post?: never;
+        post: operations["CreateDocument"];
         delete?: never;
         options?: never;
         head?: never;
@@ -46,10 +46,10 @@ export interface paths {
         get: operations["GetDocument"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["DeleteDocument"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["RenameDocument"];
         trace?: never;
     };
     "/api/documents/{id}/sections/{sectionId}": {
@@ -72,6 +72,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CreateDocumentRequest: {
+            language?: null | string;
+            title?: null | string;
+            text?: null | string;
+        };
+        CreatedDocumentResponse: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            language: string;
+            /** Format: int32 */
+            sectionCount: number;
+            /** Format: int32 */
+            wordCount: number;
+        };
         DocumentResponse: {
             /** Format: uuid */
             id: string;
@@ -138,6 +153,9 @@ export interface components {
             paragraphIndex: number;
             text: string;
         };
+        UpdateDocumentRequest: {
+            title?: null | string;
+        };
     };
     responses: never;
     parameters: never;
@@ -196,6 +214,48 @@ export interface operations {
             };
         };
     };
+    CreateDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedDocumentResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     GetDocument: {
         parameters: {
             query?: never;
@@ -214,6 +274,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    RenameDocument: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDocumentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSummaryResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Not Found */

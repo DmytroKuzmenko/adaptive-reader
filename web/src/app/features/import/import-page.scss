@@ -1,0 +1,24 @@
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  gap: 4px;
+  padding: 0 4px;
+}
+
+.content {
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.problem {
+  margin: 0 0 16px;
+  color: var(--mat-sys-error);
+}

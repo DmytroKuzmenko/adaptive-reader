@@ -1,5 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { DocumentSummary } from '../../core/api/api-types';
@@ -36,6 +38,43 @@ describe('LibraryPage', () => {
     expect(link.textContent).toContain('Deutsch');
     expect(link.textContent).toContain('1,234 words');
     expect(link.getAttribute('href')).toBe(`/read/${doc.id}`);
+  });
+
+  it('deletes only after confirmation and reloads the list', async () => {
+    const { fixture, http } = await render();
+    http.expectOne('/api/documents').flush([doc]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const dialog = TestBed.inject(MatDialog);
+    const open = vi.spyOn(dialog, 'open');
+
+    open.mockReturnValueOnce({ afterClosed: () => of(false) } as never);
+    (fixture.componentInstance as unknown as { delete(d: DocumentSummary): void }).delete(doc);
+    http.expectNone(`/api/documents/${doc.id}`);
+
+    open.mockReturnValueOnce({ afterClosed: () => of(true) } as never);
+    (fixture.componentInstance as unknown as { delete(d: DocumentSummary): void }).delete(doc);
+    const request = http.expectOne(`/api/documents/${doc.id}`);
+    expect(request.request.method).toBe('DELETE');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    fixture.detectChanges();
+    http.expectOne('/api/documents').flush([]);
+  });
+
+  it('renames through the API and reloads the list', async () => {
+    const { fixture, http } = await render();
+    http.expectOne('/api/documents').flush([doc]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    vi.spyOn(TestBed.inject(MatDialog), 'open').mockReturnValue({ afterClosed: () => of('New name') } as never);
+
+    (fixture.componentInstance as unknown as { rename(d: DocumentSummary): void }).rename(doc);
+    const request = http.expectOne(`/api/documents/${doc.id}`);
+    expect(request.request.method).toBe('PATCH');
+    expect(request.request.body).toEqual({ title: 'New name' });
+    request.flush({ ...doc, title: 'New name' });
+    fixture.detectChanges();
+    http.expectOne('/api/documents').flush([{ ...doc, title: 'New name' }]);
   });
 
   it('shows an empty state', async () => {

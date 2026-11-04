@@ -10,9 +10,19 @@ describe('toAppError', () => {
   });
 
   it('keeps an unknown code and falls back to the ProblemDetails title', () => {
-    const result = toAppError(failure(409, { title: 'Already exists.', code: 'duplicate_document' }));
+    const result = toAppError(failure(409, { title: 'Already exists.', code: 'some_new_code' }));
     expect(result.code).toBe('duplicate_document');
     expect(result.message).toBe('Already exists.');
+  });
+
+  it('keeps the existing document id of a duplicate', () => {
+    const result = toAppError(failure(409, { code: 'duplicate_document', documentId: 'abc' }));
+    expect(result).toEqual({
+      code: 'duplicate_document',
+      message: 'This text is already in your library.',
+      status: 409,
+      documentId: 'abc',
+    });
   });
 
   it('derives a code from the status when the body has none', () => {

@@ -8,6 +8,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/library/library-page').then((m) => m.LibraryPage),
   },
   {
+    path: 'library/add',
+    title: 'Add text · Adaptive Reader',
+    loadComponent: () => import('./features/import/import-page').then((m) => m.ImportPage),
+  },
+  {
     path: 'read/:documentId',
     loadComponent: () => import('./features/reader/reader-page').then((m) => m.ReaderPage),
   },

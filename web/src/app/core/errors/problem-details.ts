@@ -6,12 +6,15 @@ export interface AppError {
   code: string;
   message: string;
   status: number;
+  /** Set on `duplicate_document`: the document that already has this text. */
+  documentId?: string;
 }
 
 const FALLBACK: Record<string, string> = {
   document_not_found: 'This document was not found.',
   section_not_found: 'This section was not found.',
   database_unavailable: 'The service is temporarily unavailable. Please try again.',
+  duplicate_document: 'This text is already in your library.',
   network: 'Cannot reach the server. Check your connection and try again.',
 };
 
@@ -29,7 +32,13 @@ export function toAppError(error: unknown): AppError {
     const record = body as Record<string, unknown>;
     const code = typeof record['code'] === 'string' ? record['code'] : defaultCode(error.status);
     const title = typeof record['title'] === 'string' && record['title'] ? record['title'] : undefined;
-    return { code, message: FALLBACK[code] ?? title ?? genericMessage(error.status), status: error.status };
+    const result: AppError = {
+      code,
+      message: FALLBACK[code] ?? title ?? genericMessage(error.status),
+      status: error.status,
+    };
+    if (typeof record['documentId'] === 'string') result.documentId = record['documentId'];
+    return result;
   }
   return { code: defaultCode(error.status), message: genericMessage(error.status), status: error.status };
 }

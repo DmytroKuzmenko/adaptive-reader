@@ -13,6 +13,12 @@ public sealed record DocumentSummaryResponse(
     int SectionCount,
     DateTimeOffset CreatedAt);
 
+public sealed record CreateDocumentRequest(string? Language, string? Title, string? Text);
+
+public sealed record UpdateDocumentRequest(string? Title);
+
+public sealed record CreatedDocumentResponse(Guid Id, string Title, string Language, int SectionCount, int WordCount);
+
 public sealed record SectionSummaryResponse(Guid Id, int Order, string Title, int SentenceCount);
 
 public sealed record DocumentResponse(
@@ -54,7 +60,136 @@ public static class DocumentEndpoints
             .Produces<SectionResponse>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
+        group.MapPost("/", CreateDocument)
+            .WithName("CreateDocument")
+            .Produces<CreatedDocumentResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+
+        group.MapPatch("/{id:guid}", RenameDocument)
+            .WithName("RenameDocument")
+            .Produces<DocumentSummaryResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapDelete("/{id:guid}", DeleteDocument)
+            .WithName("DeleteDocument")
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
         return app;
+    }
+
+    private static async Task<IResult> CreateDocument(
+        CreateDocumentRequest request,
+        ICurrentUser user,
+        AppDbContext db,
+        CancellationToken ct)
+    {
+        if (!DocumentLanguageExtensions.TryFromCode(request.Language, out var language))
+        {
+            return Problems.BadRequest("Language must be 'de' or 'en'.", ErrorCodes.InvalidLanguage);
+        }
+
+        Document document;
+        try
+        {
+            document = DocumentImporter.Import(user.Id, language, request.Text, request.Title);
+        }
+        catch (DocumentImportException ex)
+        {
+            return ex.Error switch
+            {
+                DocumentImportError.EmptyText => Problems.BadRequest(ex.Message, ErrorCodes.EmptyText),
+                DocumentImportError.TextTooLong => Problems.BadRequest(ex.Message, ErrorCodes.TextTooLong),
+                DocumentImportError.TitleTooLong => Problems.BadRequest(ex.Message, ErrorCodes.TitleTooLong),
+                _ => Problems.BadRequest(ex.Message, ErrorCodes.NoSentences),
+            };
+        }
+
+        var userId = user.Id;
+        var existingId = await FindByHashAsync(db, userId, document.ContentHash, ct);
+        if (existingId is not null)
+        {
+            return Problems.Duplicate(existingId.Value);
+        }
+
+        db.Documents.Add(document);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent identical import won the unique index (UserId, ContentHash).
+            db.ChangeTracker.Clear();
+            var winner = await FindByHashAsync(db, userId, document.ContentHash, ct);
+            if (winner is null)
+            {
+                throw;
+            }
+
+            return Problems.Duplicate(winner.Value);
+        }
+
+        return Results.Created(
+            $"/api/documents/{document.Id}",
+            new CreatedDocumentResponse(
+                document.Id,
+                document.Title,
+                document.Language.ToCode(),
+                document.Sections.Count,
+                document.WordCount));
+    }
+
+    private static Task<Guid?> FindByHashAsync(AppDbContext db, Guid userId, string contentHash, CancellationToken ct) =>
+        db.Documents
+            .AsNoTracking()
+            .Where(d => d.UserId == userId && d.ContentHash == contentHash)
+            .Select(d => (Guid?)d.Id)
+            .FirstOrDefaultAsync(ct);
+
+    private static async Task<IResult> RenameDocument(
+        Guid id,
+        UpdateDocumentRequest request,
+        ICurrentUser user,
+        AppDbContext db,
+        CancellationToken ct)
+    {
+        var title = request.Title?.Trim();
+        if (string.IsNullOrEmpty(title) || title.Length > DocumentLimits.MaxTitleLength)
+        {
+            return Problems.BadRequest(
+                $"Title must be 1 to {DocumentLimits.MaxTitleLength} characters.",
+                ErrorCodes.InvalidTitle);
+        }
+
+        var userId = user.Id;
+        var document = await db.Documents.FirstOrDefaultAsync(d => d.Id == id && d.UserId == userId, ct);
+        if (document is null)
+        {
+            return Problems.DocumentNotFound();
+        }
+
+        document.Title = title;
+        await db.SaveChangesAsync(ct);
+
+        var sectionCount = await db.Sections.CountAsync(s => s.DocumentId == id, ct);
+        return Results.Ok(new DocumentSummaryResponse(
+            document.Id,
+            document.Title,
+            document.Language.ToCode(),
+            document.WordCount,
+            sectionCount,
+            document.CreatedAt));
+    }
+
+    // Sections and sentences are removed by the database cascade.
+    private static async Task<IResult> DeleteDocument(Guid id, ICurrentUser user, AppDbContext db, CancellationToken ct)
+    {
+        var userId = user.Id;
+        var deleted = await db.Documents.Where(d => d.Id == id && d.UserId == userId).ExecuteDeleteAsync(ct);
+        return deleted == 0 ? Problems.DocumentNotFound() : Results.NoContent();
     }
 
     // Slice 1 has no reading progress, so last activity is the creation time (MVP_SPEC S4).

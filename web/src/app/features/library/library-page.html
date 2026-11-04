@@ -1,5 +1,6 @@
 <mat-toolbar class="bar">
   <span class="title">Library</span>
+  <a mat-flat-button routerLink="/library/add"><mat-icon>add</mat-icon>Add text</a>
 </mat-toolbar>
 
 @if (documents.isLoading()) {
@@ -16,19 +17,34 @@
     @if (documents.value().length === 0) {
       <section class="state">
         <p>Your library is empty.</p>
+        <a mat-flat-button routerLink="/library/add">Add text</a>
       </section>
     } @else {
-      <mat-nav-list>
+      <ul class="docs">
         @for (doc of documents.value(); track doc.id) {
-          <a mat-list-item [routerLink]="['/read', doc.id]" class="doc">
-            <span matListItemTitle class="doc-title">{{ doc.title }}</span>
-            <span matListItemLine>
-              {{ languageLabel(doc.language) }} · {{ doc.wordCount | number }} words · {{ doc.sectionCount }}
-              {{ doc.sectionCount === 1 ? 'section' : 'sections' }}
-            </span>
-          </a>
+          <li class="row">
+            <a class="doc" [routerLink]="['/read', doc.id]">
+              <span class="doc-title">{{ doc.title }}</span>
+              <span class="doc-meta">
+                {{ languageLabel(doc.language) }} · {{ doc.wordCount | number }} words · {{ doc.sectionCount }}
+                {{ doc.sectionCount === 1 ? 'section' : 'sections' }}
+              </span>
+            </a>
+            <button
+              mat-icon-button
+              type="button"
+              [matMenuTriggerFor]="menu"
+              [attr.aria-label]="'Actions for ' + doc.title"
+            >
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu">
+              <button mat-menu-item type="button" (click)="rename(doc)">Rename</button>
+              <button mat-menu-item type="button" (click)="delete(doc)">Delete</button>
+            </mat-menu>
+          </li>
         }
-      </mat-nav-list>
+      </ul>
     }
   }
 </main>

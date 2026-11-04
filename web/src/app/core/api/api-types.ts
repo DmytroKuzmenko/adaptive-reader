@@ -6,3 +6,5 @@ export type DocumentDetail = components['schemas']['DocumentResponse'];
 export type SectionSummary = components['schemas']['SectionSummaryResponse'];
 export type Section = components['schemas']['SectionResponse'];
 export type Sentence = components['schemas']['SentenceResponse'];
+export type CreateDocumentRequest = components['schemas']['CreateDocumentRequest'];
+export type CreatedDocument = components['schemas']['CreatedDocumentResponse'];

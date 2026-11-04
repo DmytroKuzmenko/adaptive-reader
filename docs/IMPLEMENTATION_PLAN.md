@@ -75,7 +75,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 3 ☐ Paste a text and open it from the library
+## Slice 3 ◐ Paste a text and open it from the library
 
 **User-visible outcome.** *Add text* form: paste, choose language, edit title, save; the document opens in the reader; it appears in the library; it can be renamed and deleted.
 
