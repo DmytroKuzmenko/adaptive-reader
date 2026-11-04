@@ -49,6 +49,10 @@ if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 
+// A malformed or wrongly typed request body is a 400 ProblemDetails in every environment. By default Development
+// rethrows the binding failure, which surfaces as a 500 even though the client is at fault.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+
 builder.Services.AddScoped<ICurrentUser, SeededCurrentUser>();
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context => ErrorCodes.EnsureCode(context.ProblemDetails));

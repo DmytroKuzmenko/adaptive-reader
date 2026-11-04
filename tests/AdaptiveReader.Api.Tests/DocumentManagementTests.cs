@@ -4,6 +4,7 @@ using System.Text.Json;
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Persistence;
 using AdaptiveReader.Core.Users;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -274,6 +275,164 @@ public sealed class DocumentManagementTests(ApiFixture fixture) : IAsyncLifetime
 
         var detail = await Client.GetFromJsonAsync<DocumentResponse>($"/api/documents/{created.Id}");
         Assert.NotEqual("Hijacked", detail!.Title);
+    }
+
+    // ---- Scenarios ported from the superseded alternative Slice 3 backend (PR #3), adapted to this API's contract. ----
+
+    [Fact]
+    public async Task Import_and_rename_accept_a_title_of_exactly_200_characters()
+    {
+        var title = new string('t', 200);
+        var created = await ImportAsync("en", UniqueText(), title);
+        Assert.Equal(200, created.Title.Length);
+
+        var rename = await Client.PatchAsJsonAsync($"/api/documents/{created.Id}", new { title = new string('r', 200) });
+
+        Assert.Equal(HttpStatusCode.OK, rename.StatusCode);
+    }
+
+    [Fact]
+    public async Task Import_reads_back_german_sentences_that_contain_abbreviations_and_ordinals()
+    {
+        var created = await ImportAsync("de", "Dr. Lehmann kam am 3. Mai an. Er blieb.");
+
+        var detail = await Client.GetFromJsonAsync<DocumentResponse>($"/api/documents/{created.Id}");
+        var section = await Client.GetFromJsonAsync<SectionResponse>(
+            $"/api/documents/{created.Id}/sections/{detail!.Sections[0].Id}");
+
+        Assert.Equal(["Dr. Lehmann kam am 3. Mai an.", "Er blieb."], section!.Sentences.Select(s => s.Text));
+        Assert.Equal([0, 1], section.Sentences.Select(s => s.Order));
+    }
+
+    [Theory]
+    [InlineData("Testing")]
+    [InlineData("Development")]
+    public async Task Malformed_or_wrongly_typed_bodies_are_400_problems_in_every_environment(string environment)
+    {
+        // Development is what `dotnet run` uses; by default it rethrows body-binding failures as 500.
+        var client = fixture.Factory
+            .WithWebHostBuilder(builder => builder.UseEnvironment(environment))
+            .CreateClient();
+        var id = (await ImportAsync("en", UniqueText())).Id;
+
+        foreach (var body in new[] { "{ this is not json", "", "null", "[]", """{"language":5,"text":"x"}""" })
+        {
+            var post = await client.PostAsync("/api/documents", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+            Assert.True(post.StatusCode == HttpStatusCode.BadRequest, $"POST {body}: {(int)post.StatusCode}");
+            Assert.Equal(ErrorCodes.ValidationFailed, await CodeOfAsync(post));
+
+            var patch = await client.PatchAsync($"/api/documents/{id}", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+            Assert.True(patch.StatusCode == HttpStatusCode.BadRequest, $"PATCH {body}: {(int)patch.StatusCode}");
+
+            var put = await client.PutAsync($"/api/documents/{id}/progress", new StringContent(body, System.Text.Encoding.UTF8, "application/json"));
+            Assert.True(put.StatusCode == HttpStatusCode.BadRequest, $"PUT {body}: {(int)put.StatusCode}");
+        }
+    }
+
+    [Fact]
+    public async Task Rejected_imports_create_nothing()
+    {
+        var other = await ClientForNewUserAsync();
+
+        foreach (var body in new object[]
+        {
+            new { language = "fr", text = "Text." },
+            new { language = "de", text = "   " },
+            new { language = "de", text = "# Only\n\n## headings" },
+            new { language = "de", title = new string('t', 201), text = "Text." },
+        })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, (await other.PostAsJsonAsync("/api/documents", body)).StatusCode);
+        }
+
+        Assert.Empty(await other.GetFromJsonAsync<List<DocumentSummaryResponse>>("/api/documents") ?? []);
+    }
+
+    [Fact]
+    public async Task Duplicate_detection_ignores_line_endings()
+    {
+        var text = UniqueText();
+        var first = await ImportAsync("en", text);
+
+        var response = await Client.PostAsJsonAsync("/api/documents", new { language = "en", text = text.Replace("\n", "\r\n") });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(first.Id, json.RootElement.GetProperty("documentId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Duplicate_detection_still_applies_after_the_document_was_renamed()
+    {
+        var text = UniqueText();
+        var first = await ImportAsync("en", text, "Original");
+        (await Client.PatchAsJsonAsync($"/api/documents/{first.Id}", new { title = "Renamed" })).EnsureSuccessStatusCode();
+
+        var response = await Client.PostAsJsonAsync("/api/documents", new { language = "en", text });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(first.Id, json.RootElement.GetProperty("documentId").GetGuid());
+    }
+
+    [Fact]
+    public async Task Concurrent_imports_of_the_same_text_create_one_document_and_conflict_for_the_rest()
+    {
+        var user = await ClientForNewUserAsync();
+        var text = UniqueText();
+
+        var responses = await Task.WhenAll(Enumerable.Range(0, 8)
+            .Select(_ => user.PostAsJsonAsync("/api/documents", new { language = "en", text })));
+
+        Assert.Equal(1, responses.Count(r => r.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(7, responses.Count(r => r.StatusCode == HttpStatusCode.Conflict));
+        var winner = Assert.Single(await user.GetFromJsonAsync<List<DocumentSummaryResponse>>("/api/documents") ?? []);
+        foreach (var conflict in responses.Where(r => r.StatusCode == HttpStatusCode.Conflict))
+        {
+            using var json = JsonDocument.Parse(await conflict.Content.ReadAsStringAsync());
+            Assert.Equal(ErrorCodes.DuplicateDocument, json.RootElement.GetProperty("code").GetString());
+            Assert.Equal(winner.Id, json.RootElement.GetProperty("documentId").GetGuid());
+        }
+    }
+
+    [Fact]
+    public async Task Deleted_text_can_be_imported_again()
+    {
+        var text = UniqueText();
+        var first = await ImportAsync("en", text);
+        Assert.Equal(HttpStatusCode.NoContent, (await Client.DeleteAsync($"/api/documents/{first.Id}")).StatusCode);
+
+        var again = await ImportAsync("en", text);
+
+        Assert.NotEqual(first.Id, again.Id);
+    }
+
+    [Fact]
+    public async Task Deleting_twice_returns_404_the_second_time()
+    {
+        var created = await ImportAsync("en", UniqueText());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await Client.DeleteAsync($"/api/documents/{created.Id}")).StatusCode);
+
+        var second = await Client.DeleteAsync($"/api/documents/{created.Id}");
+        Assert.Equal(HttpStatusCode.NotFound, second.StatusCode);
+        Assert.Equal(ErrorCodes.DocumentNotFound, await CodeOfAsync(second));
+    }
+
+    [Fact]
+    public async Task Users_only_see_their_own_imports()
+    {
+        var mine = await ImportAsync("en", UniqueText());
+        var other = await ClientForNewUserAsync();
+        var theirsResponse = await other.PostAsJsonAsync("/api/documents", new { language = "en", text = UniqueText() });
+        var theirs = (await theirsResponse.Content.ReadFromJsonAsync<CreatedDocumentResponse>())!;
+
+        var myList = await Client.GetFromJsonAsync<List<DocumentSummaryResponse>>("/api/documents");
+        var theirList = await other.GetFromJsonAsync<List<DocumentSummaryResponse>>("/api/documents");
+
+        Assert.Contains(myList!, d => d.Id == mine.Id);
+        Assert.DoesNotContain(myList!, d => d.Id == theirs.Id);
+        Assert.Equal(theirs.Id, Assert.Single(theirList!).Id);
     }
 
     [Fact]
