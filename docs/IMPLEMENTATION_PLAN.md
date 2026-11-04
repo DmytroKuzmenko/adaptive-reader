@@ -96,7 +96,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 4 ☐ Reading position is saved and restored
+## Slice 4 ◐ Reading position is saved and restored
 
 **User-visible outcome.** Scroll, close the tab, reopen the document: the reader returns to the same sentence. The library shows a percentage and a *Continue* action.
 
@@ -114,6 +114,8 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Frontend unit: throttle/flush logic.
 
 **Acceptance criteria.** S7 and S8 in full.
+
+**Status.** Implemented, awaiting merge (stacked on Slice 3). Notes: migration 2 (`AddReadingProgress`) is hand-written without a Designer file because no .NET SDK was available when it was written; the model snapshot is updated and an integration test fails if migrations and model disagree. Progress `PUT`s use `fetch` with `keepalive` so they survive the page being hidden. Pending manual check: scroll/restore behaviour in a real browser (IntersectionObserver is not available in the unit-test environment, so the tracker's DOM wiring is not unit-tested).
 
 **Depends on.** Slice 3.
 

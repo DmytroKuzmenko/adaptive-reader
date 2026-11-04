@@ -243,6 +243,67 @@
         }
       }
     },
+    "/api/documents/{id}/progress": {
+      "put": {
+        "tags": [
+          "Documents"
+        ],
+        "operationId": "SaveProgress",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveProgressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents/{id}/sections/{sectionId}": {
       "get": {
         "tags": [
@@ -361,6 +422,7 @@
           "language",
           "wordCount",
           "createdAt",
+          "progress",
           "sections"
         ],
         "type": "object",
@@ -383,6 +445,16 @@
             "type": "string",
             "format": "date-time"
           },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProgressResponse"
+              }
+            ]
+          },
           "sections": {
             "type": "array",
             "items": {
@@ -398,7 +470,8 @@
           "language",
           "wordCount",
           "sectionCount",
-          "createdAt"
+          "createdAt",
+          "progress"
         ],
         "type": "object",
         "properties": {
@@ -423,6 +496,16 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProgressSummaryResponse"
+              }
+            ]
           }
         }
       },
@@ -470,6 +553,67 @@
               "null",
               "string"
             ]
+          }
+        }
+      },
+      "ProgressResponse": {
+        "required": [
+          "sectionId",
+          "sentenceId",
+          "percent",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sentenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProgressSummaryResponse": {
+        "required": [
+          "percent",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "percent": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SaveProgressRequest": {
+        "required": [
+          "sectionId",
+          "sentenceId"
+        ],
+        "type": "object",
+        "properties": {
+          "sectionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sentenceId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },

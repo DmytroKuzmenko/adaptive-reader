@@ -54,3 +54,24 @@
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
 }
+
+.doc-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+
+  mat-progress-bar {
+    flex: 1;
+  }
+}
+
+.percent {
+  font: var(--mat-sys-label-small);
+  min-width: 2.5rem;
+  text-align: end;
+}
+
+.continue {
+  flex: none;
+}

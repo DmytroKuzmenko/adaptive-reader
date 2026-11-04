@@ -4,7 +4,7 @@ Adaptive Reader is a personal language-learning reader for German and English.
 
 The goal is to turn normal reading into an adaptive learning process: the application should understand the learner's current vocabulary, help with pronunciation and comprehension, simplify difficult passages when needed, and deliberately reuse words that are due for review.
 
-> Status: the backend walking skeleton (Slice 1) and the Angular reader (Slice 2) are implemented: the API serves two synthetic sample documents from PostgreSQL and the web app lets you browse and read them. Importing and reading progress are not built yet. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
+> Status: the backend walking skeleton (Slice 1), the Angular reader (Slice 2), text import (Slice 3) and reading progress (Slice 4) are implemented: the API serves two synthetic sample documents from PostgreSQL and the web app lets you browse and read them. You can paste texts, rename and delete them, and your reading position is saved and restored. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
 
 ## Core idea
 

@@ -12,6 +12,7 @@ const detail: DocumentDetail = {
   language: 'en',
   wordCount: 10,
   createdAt: '2026-11-04T00:00:00Z',
+  progress: null,
   sections: [
     { id: 's0', order: 0, title: 'One', sentenceCount: 2 },
     { id: 's1', order: 1, title: 'Two', sentenceCount: 1 },
@@ -44,7 +45,72 @@ function setup(sectionId?: string) {
   return { fixture, http, el: fixture.nativeElement as HTMLElement };
 }
 
+const section1: Section = {
+  id: 's1',
+  documentId: docId,
+  order: 1,
+  title: 'Two',
+  previousSectionId: 's0',
+  nextSectionId: null,
+  sentences: [{ id: 'd', order: 0, paragraphIndex: 0, text: 'Last one.' }],
+};
+
 describe('ReaderPage', () => {
+  it('reports the first sentence immediately when a section without saved progress opens', async () => {
+    const { fixture, http } = setup('s0');
+    http.expectOne(`/api/documents/${docId}`).flush(detail);
+    http.expectOne(`/api/documents/${docId}/sections/s0`).flush(section0);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const put = http.expectOne(`/api/documents/${docId}/progress`);
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.body).toEqual({ sectionId: 's0', sentenceId: 'a' });
+  });
+
+  it('restores and reports the saved sentence in the saved section', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    const { fixture, http } = setup('s0');
+    http
+      .expectOne(`/api/documents/${docId}`)
+      .flush({ ...detail, progress: { sectionId: 's0', sentenceId: 'c', percent: 50, updatedAt: '2026-11-05T00:00:00Z' } });
+    http.expectOne(`/api/documents/${docId}/sections/s0`).flush(section0);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    const put = http.expectOne(`/api/documents/${docId}/progress`);
+    expect(put.request.body).toEqual({ sectionId: 's0', sentenceId: 'c' });
+  });
+
+  it('starts at the first sentence of a section other than the saved one', async () => {
+    const { fixture, http } = setup('s1');
+    http
+      .expectOne(`/api/documents/${docId}`)
+      .flush({ ...detail, progress: { sectionId: 's0', sentenceId: 'c', percent: 50, updatedAt: '2026-11-05T00:00:00Z' } });
+    http.expectOne(`/api/documents/${docId}/sections/s1`).flush(section1);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(http.expectOne(`/api/documents/${docId}/progress`).request.body).toEqual({ sectionId: 's1', sentenceId: 'd' });
+  });
+
+  it('opens the saved section when the URL has no section', async () => {
+    const { fixture, http } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    http
+      .expectOne(`/api/documents/${docId}`)
+      .flush({ ...detail, progress: { sectionId: 's1', sentenceId: 'd', percent: 100, updatedAt: '2026-11-05T00:00:00Z' } });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(navigate).toHaveBeenCalledWith(['/read', docId, 's1'], { replaceUrl: true });
+  });
+
   it('renders paragraphs and sentences and links to the next section', async () => {
     const { fixture, http, el } = setup('s0');
     http.expectOne(`/api/documents/${docId}`).flush(detail);

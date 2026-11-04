@@ -14,6 +14,7 @@ const doc: DocumentSummary = {
   wordCount: 1234,
   sectionCount: 3,
   createdAt: '2026-11-04T00:00:00Z',
+  progress: null,
 };
 
 async function render() {
@@ -75,6 +76,20 @@ describe('LibraryPage', () => {
     request.flush({ ...doc, title: 'New name' });
     fixture.detectChanges();
     http.expectOne('/api/documents').flush([{ ...doc, title: 'New name' }]);
+  });
+
+  it('shows the percentage and a Continue link only for documents that were read', async () => {
+    const { fixture, http, el } = await render();
+    const read = { ...doc, id: 'read-id', progress: { percent: 42, updatedAt: '2026-11-05T00:00:00Z' } };
+    http.expectOne('/api/documents').flush([read, { ...doc, id: 'new-id', title: 'Unread' }]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const rows = el.querySelectorAll('li.row');
+    expect(rows[0].textContent).toContain('42%');
+    expect(rows[0].querySelector('a.continue')?.getAttribute('href')).toBe('/read/read-id');
+    expect(rows[1].textContent).not.toContain('%');
+    expect(rows[1].querySelector('a.continue')).toBeNull();
   });
 
   it('shows an empty state', async () => {

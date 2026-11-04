@@ -1,4 +1,5 @@
 using AdaptiveReader.Core.Library;
+using AdaptiveReader.Core.Reading;
 using AdaptiveReader.Core.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Section> Sections => Set<Section>();
 
     public DbSet<Sentence> Sentences => Set<Sentence>();
+
+    public DbSet<ReadingProgress> ReadingProgress => Set<ReadingProgress>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

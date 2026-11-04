@@ -130,6 +130,34 @@ namespace AdaptiveReader.Core.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("AdaptiveReader.Core.Reading.ReadingProgress", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SentenceId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId", "DocumentId");
+
+                    b.HasIndex("DocumentId");
+
+                    b.HasIndex("SectionId");
+
+                    b.HasIndex("SentenceId");
+
+                    b.ToTable("reading_progress");
+                });
+
             modelBuilder.Entity("AdaptiveReader.Core.Users.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -178,6 +206,33 @@ namespace AdaptiveReader.Core.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Section");
+                });
+
+            modelBuilder.Entity("AdaptiveReader.Core.Reading.ReadingProgress", b =>
+                {
+                    b.HasOne("AdaptiveReader.Core.Library.Document", null)
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AdaptiveReader.Core.Library.Section", null)
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AdaptiveReader.Core.Library.Sentence", null)
+                        .WithMany()
+                        .HasForeignKey("SentenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AdaptiveReader.Core.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("AdaptiveReader.Core.Library.Document", b =>

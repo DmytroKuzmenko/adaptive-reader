@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input } from '@angular/core';
+import { Component, afterRenderEffect, computed, effect, inject, input, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -11,8 +11,17 @@ import { Router, RouterLink } from '@angular/router';
 import { of } from 'rxjs';
 import { DocumentsApi } from '../../core/api/documents-api';
 import { toAppError } from '../../core/errors/problem-details';
+import { ProgressTracker } from './progress-tracker';
+import { ThrottledSender } from './throttled-sender';
 import { FONT_SIZE_STEPS, FontSizeSetting, FontSizeStep } from './font-size';
 import { groupParagraphs } from './paragraphs';
+
+export const PROGRESS_INTERVAL_MS = 2000;
+
+interface Position {
+  sectionId: string;
+  sentenceId: string;
+}
 
 @Component({
   selector: 'app-reader-page',
@@ -66,20 +75,75 @@ export class ReaderPage {
 
   protected readonly loading = computed(() => this.document.isLoading() || this.section.isLoading());
 
+  /** The newest position known to be saved (or just sent) for the open document; restored when its section opens. */
+  private saved: (Position & { documentId: string }) | undefined;
+
+  /** The section once both it and its document header are available (the saved position needs the header). */
+  private readonly ready = computed(() => {
+    const section = this.current();
+    const document = this.doc();
+    return section && document && document.id === section.documentId ? section : undefined;
+  });
+
   constructor() {
-    // `/read/:documentId` has no section: continue at the first one (the saved position arrives with Slice 4).
+    // `/read/:documentId` has no section: open the saved one, or the first.
     effect(() => {
       const doc = this.doc();
       if (doc && !this.sectionId() && doc.sections.length > 0) {
-        void this.router.navigate(['/read', doc.id, doc.sections[0].id], { replaceUrl: true });
+        const saved = doc.progress && doc.sections.some((s) => s.id === doc.progress?.sectionId) ? doc.progress.sectionId : undefined;
+        void this.router.navigate(['/read', doc.id, saved ?? doc.sections[0].id], { replaceUrl: true });
       }
     });
 
-    // A new section starts at its first sentence.
-    effect(() => {
-      if (this.current()) {
+    // Once a section is rendered: restore the position, report it at once (MVP_SPEC S8), then track scrolling.
+    afterRenderEffect((onCleanup) => {
+      const section = this.ready();
+      if (!section || section.sentences.length === 0) return;
+
+      const root = window.document.querySelector<HTMLElement>('article.text');
+      if (!root) return;
+
+      const documentId = section.documentId;
+      const sender = new ThrottledSender<Position>(
+        (position) => {
+          this.saved = { documentId, ...position };
+          this.api.saveProgress(documentId, position).subscribe({ error: () => undefined });
+        },
+        PROGRESS_INTERVAL_MS,
+        (a, b) => a.sentenceId === b.sentenceId,
+      );
+
+      const progress = untracked(() => this.doc()?.progress);
+      const saved = this.saved?.documentId === documentId ? this.saved : progress ?? undefined;
+      const savedElement =
+        saved?.sectionId === section.id
+          ? root.querySelector<HTMLElement>(`[data-sentence-id="${CSS.escape(saved.sentenceId)}"]`)
+          : null;
+
+      let target = section.sentences[0].id;
+      if (savedElement && saved) {
+        target = saved.sentenceId;
+        savedElement.scrollIntoView?.({ block: 'start' });
+      } else {
         window.scrollTo({ top: 0 });
       }
+      sender.immediate({ sectionId: section.id, sentenceId: target });
+
+      const tracker = new ProgressTracker(root, (sentenceId) => sender.push({ sectionId: section.id, sentenceId }));
+
+      const onHidden = () => {
+        if (window.document.visibilityState === 'hidden') sender.flush();
+      };
+      const onPageHide = () => sender.flush();
+      window.document.addEventListener('visibilitychange', onHidden);
+      window.addEventListener('pagehide', onPageHide);
+
+      onCleanup(() => {
+        window.document.removeEventListener('visibilitychange', onHidden);
+        window.removeEventListener('pagehide', onPageHide);
+        tracker.dispose();
+        sender.flush();
+      });
     });
   }
 

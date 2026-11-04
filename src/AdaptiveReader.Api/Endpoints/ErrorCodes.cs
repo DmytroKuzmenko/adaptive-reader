@@ -17,6 +17,7 @@ public static class ErrorCodes
     public const string InvalidTitle = "invalid_title";
     public const string NoSentences = "no_sentences";
     public const string DuplicateDocument = "duplicate_document";
+    public const string InvalidPosition = "invalid_position";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";

@@ -67,3 +67,8 @@
   padding: 32px 0;
   text-align: center;
 }
+
+.sentence {
+  // Keeps a sentence scrolled to the top below the fixed bar.
+  scroll-margin-top: 72px;
+}

@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { CreatedDocument, DocumentDetail, DocumentSummary, Section } from './api-types';
+import { CreatedDocument, DocumentDetail, DocumentSummary, Progress, SaveProgressRequest, Section } from './api-types';
 
 /** Thin HTTP wrapper over `/api/documents`. Errors surface as HttpErrorResponse; map them with `toAppError`. */
 @Injectable({ providedIn: 'root' })
@@ -35,5 +35,10 @@ export class DocumentsApi {
 
   remove(documentId: string): Observable<void> {
     return this.http.delete<void>(`/api/documents/${documentId}`);
+  }
+
+  /** `keepalive` lets the request finish when the page is being hidden or closed. */
+  saveProgress(documentId: string, position: SaveProgressRequest): Observable<Progress> {
+    return this.http.put<Progress>(`/api/documents/${documentId}/progress`, position, { keepalive: true });
   }
 }

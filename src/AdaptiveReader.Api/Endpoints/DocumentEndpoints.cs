@@ -1,9 +1,16 @@
 using AdaptiveReader.Core.Library;
 using AdaptiveReader.Core.Persistence;
+using AdaptiveReader.Core.Reading;
 using AdaptiveReader.Core.Users;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdaptiveReader.Api.Endpoints;
+
+public sealed record ProgressSummaryResponse(int Percent, DateTimeOffset UpdatedAt);
+
+public sealed record ProgressResponse(Guid SectionId, Guid SentenceId, int Percent, DateTimeOffset UpdatedAt);
+
+public sealed record SaveProgressRequest(Guid SectionId, Guid SentenceId);
 
 public sealed record DocumentSummaryResponse(
     Guid Id,
@@ -11,7 +18,8 @@ public sealed record DocumentSummaryResponse(
     string Language,
     int WordCount,
     int SectionCount,
-    DateTimeOffset CreatedAt);
+    DateTimeOffset CreatedAt,
+    ProgressSummaryResponse? Progress);
 
 public sealed record CreateDocumentRequest(string? Language, string? Title, string? Text);
 
@@ -27,6 +35,7 @@ public sealed record DocumentResponse(
     string Language,
     int WordCount,
     DateTimeOffset CreatedAt,
+    ProgressResponse? Progress,
     IReadOnlyList<SectionSummaryResponse> Sections);
 
 public sealed record SentenceResponse(Guid Id, int Order, int ParagraphIndex, string Text);
@@ -53,6 +62,12 @@ public static class DocumentEndpoints
         group.MapGet("/{id:guid}", GetDocument)
             .WithName("GetDocument")
             .Produces<DocumentResponse>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+
+        group.MapPut("/{id:guid}/progress", SaveProgress)
+            .WithName("SaveProgress")
+            .Produces<ProgressResponse>()
+            .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapGet("/{id:guid}/sections/{sectionId:guid}", GetSection)
@@ -175,13 +190,15 @@ public static class DocumentEndpoints
         await db.SaveChangesAsync(ct);
 
         var sectionCount = await db.Sections.CountAsync(s => s.DocumentId == id, ct);
+        var progress = await ReadingProgressQueries.LoadAsync(db, userId, [id], ct);
         return Results.Ok(new DocumentSummaryResponse(
             document.Id,
             document.Title,
             document.Language.ToCode(),
             document.WordCount,
             sectionCount,
-            document.CreatedAt));
+            document.CreatedAt,
+            progress.TryGetValue(id, out var p) ? new ProgressSummaryResponse(p.Percent, p.UpdatedAt) : null));
     }
 
     // Sections and sentences are removed by the database cascade.
@@ -192,15 +209,13 @@ public static class DocumentEndpoints
         return deleted == 0 ? Problems.DocumentNotFound() : Results.NoContent();
     }
 
-    // Slice 1 has no reading progress, so last activity is the creation time (MVP_SPEC S4).
+    // Last activity = progress update time, or the creation time when the document was never read (MVP_SPEC S4).
     private static async Task<IResult> ListDocuments(ICurrentUser user, AppDbContext db, CancellationToken ct)
     {
         var userId = user.Id;
         var rows = await db.Documents
             .AsNoTracking()
             .Where(d => d.UserId == userId)
-            .OrderByDescending(d => d.CreatedAt)
-            .ThenByDescending(d => d.Id)
             .Select(d => new
             {
                 d.Id,
@@ -209,11 +224,26 @@ public static class DocumentEndpoints
                 d.WordCount,
                 SectionCount = d.Sections.Count(),
                 d.CreatedAt,
+                LastActivity = db.ReadingProgress
+                    .Where(p => p.UserId == userId && p.DocumentId == d.Id)
+                    .Select(p => (DateTimeOffset?)p.UpdatedAt)
+                    .FirstOrDefault() ?? d.CreatedAt,
             })
+            .OrderByDescending(d => d.LastActivity)
+            .ThenByDescending(d => d.Id)
             .ToListAsync(ct);
 
+        var progress = await ReadingProgressQueries.LoadAsync(db, userId, null, ct);
+
         IReadOnlyList<DocumentSummaryResponse> response = rows
-            .Select(d => new DocumentSummaryResponse(d.Id, d.Title, d.Language.ToCode(), d.WordCount, d.SectionCount, d.CreatedAt))
+            .Select(d => new DocumentSummaryResponse(
+                d.Id,
+                d.Title,
+                d.Language.ToCode(),
+                d.WordCount,
+                d.SectionCount,
+                d.CreatedAt,
+                progress.TryGetValue(d.Id, out var p) ? new ProgressSummaryResponse(p.Percent, p.UpdatedAt) : null))
             .ToList();
         return Results.Ok(response);
     }
@@ -239,14 +269,90 @@ public static class DocumentEndpoints
             .Select(s => new SectionSummaryResponse(s.Id, s.Order, s.Title, s.Sentences.Count()))
             .ToListAsync(ct);
 
+        var progress = await ReadingProgressQueries.LoadAsync(db, userId, [id], ct);
+
         return Results.Ok(new DocumentResponse(
             document.Id,
             document.Title,
             document.Language.ToCode(),
             document.WordCount,
             document.CreatedAt,
+            progress.TryGetValue(id, out var p) ? new ProgressResponse(p.SectionId, p.SentenceId, p.Percent, p.UpdatedAt) : null,
             sections));
     }
+
+    // Last write wins (MVP_SPEC S8). The only endpoint that changes progress; no GET does.
+    private static async Task<IResult> SaveProgress(
+        Guid id,
+        SaveProgressRequest request,
+        ICurrentUser user,
+        AppDbContext db,
+        CancellationToken ct)
+    {
+        var userId = user.Id;
+        var documentExists = await db.Documents.AsNoTracking().AnyAsync(d => d.Id == id && d.UserId == userId, ct);
+        if (!documentExists)
+        {
+            return Problems.DocumentNotFound();
+        }
+
+        var sentenceBelongs = await db.Sentences
+            .AsNoTracking()
+            .AnyAsync(s => s.Id == request.SentenceId
+                && s.SectionId == request.SectionId
+                && s.Section.DocumentId == id, ct);
+        if (!sentenceBelongs)
+        {
+            return Problems.BadRequest(
+                "The sentence does not belong to the section, or the section does not belong to the document.",
+                ErrorCodes.InvalidPosition);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (!await TryUpdateProgressAsync(db, userId, id, request, now, ct))
+        {
+            db.ReadingProgress.Add(new ReadingProgress
+            {
+                UserId = userId,
+                DocumentId = id,
+                SectionId = request.SectionId,
+                SentenceId = request.SentenceId,
+                UpdatedAt = now,
+            });
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent request created the row first; this one then overwrites it.
+                db.ChangeTracker.Clear();
+                if (!await TryUpdateProgressAsync(db, userId, id, request, now, ct))
+                {
+                    throw;
+                }
+            }
+        }
+
+        var saved = (await ReadingProgressQueries.LoadAsync(db, userId, [id], ct))[id];
+        return Results.Ok(new ProgressResponse(saved.SectionId, saved.SentenceId, saved.Percent, saved.UpdatedAt));
+    }
+
+    private static async Task<bool> TryUpdateProgressAsync(
+        AppDbContext db,
+        Guid userId,
+        Guid documentId,
+        SaveProgressRequest request,
+        DateTimeOffset now,
+        CancellationToken ct) =>
+        await db.ReadingProgress
+            .Where(p => p.UserId == userId && p.DocumentId == documentId)
+            .ExecuteUpdateAsync(
+                set => set
+                    .SetProperty(p => p.SectionId, request.SectionId)
+                    .SetProperty(p => p.SentenceId, request.SentenceId)
+                    .SetProperty(p => p.UpdatedAt, now),
+                ct) > 0;
 
     private static async Task<IResult> GetSection(
         Guid id,

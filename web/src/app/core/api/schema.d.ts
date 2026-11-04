@@ -52,6 +52,22 @@ export interface paths {
         patch: operations["RenameDocument"];
         trace?: never;
     };
+    "/api/documents/{id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SaveProgress"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents/{id}/sections/{sectionId}": {
         parameters: {
             query?: never;
@@ -96,6 +112,7 @@ export interface components {
             wordCount: number;
             /** Format: date-time */
             createdAt: string;
+            progress: null | components["schemas"]["ProgressResponse"];
             sections: components["schemas"]["SectionSummaryResponse"][];
         };
         DocumentSummaryResponse: {
@@ -109,6 +126,7 @@ export interface components {
             sectionCount: number;
             /** Format: date-time */
             createdAt: string;
+            progress: null | components["schemas"]["ProgressSummaryResponse"];
         };
         HealthResponse: {
             status: string;
@@ -120,6 +138,28 @@ export interface components {
             status?: null | number;
             detail?: null | string;
             instance?: null | string;
+        };
+        ProgressResponse: {
+            /** Format: uuid */
+            sectionId: string;
+            /** Format: uuid */
+            sentenceId: string;
+            /** Format: int32 */
+            percent: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        ProgressSummaryResponse: {
+            /** Format: int32 */
+            percent: number;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SaveProgressRequest: {
+            /** Format: uuid */
+            sectionId: string;
+            /** Format: uuid */
+            sentenceId: string;
         };
         SectionResponse: {
             /** Format: uuid */
@@ -338,6 +378,50 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocumentSummaryResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SaveProgress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveProgressRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressResponse"];
                 };
             };
             /** @description Bad Request */

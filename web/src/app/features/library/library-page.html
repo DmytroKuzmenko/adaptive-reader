@@ -29,7 +29,16 @@
                 {{ languageLabel(doc.language) }} · {{ doc.wordCount | number }} words · {{ doc.sectionCount }}
                 {{ doc.sectionCount === 1 ? 'section' : 'sections' }}
               </span>
+              @if (doc.progress; as progress) {
+                <span class="doc-progress">
+                  <mat-progress-bar mode="determinate" [value]="progress.percent" [attr.aria-label]="'Progress ' + progress.percent + ' percent'" />
+                  <span class="percent">{{ progress.percent }}%</span>
+                </span>
+              }
             </a>
+            @if (doc.progress) {
+              <a mat-stroked-button class="continue" [routerLink]="['/read', doc.id]">Continue</a>
+            }
             <button
               mat-icon-button
               type="button"
