@@ -4,7 +4,7 @@ Adaptive Reader is a personal language-learning reader for German and English.
 
 The goal is to turn normal reading into an adaptive learning process: the application should understand the learner's current vocabulary, help with pronunciation and comprehension, simplify difficult passages when needed, and deliberately reuse words that are due for review.
 
-> Status: documentation and implementation planning are complete; application code has not been started. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
+> Status: backend walking skeleton (Slice 1) is implemented: the API serves two synthetic sample documents from PostgreSQL. There is no frontend yet. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
 
 ## Core idea
 
@@ -41,7 +41,7 @@ Adaptation to CEFR level, review scheduling, speech recognition, and search over
 
 ## Technology
 
-- ASP.NET Core (current LTS), minimal APIs, EF Core, PostgreSQL
+- ASP.NET Core on .NET 10 (LTS), minimal APIs, EF Core 10, PostgreSQL 17 (Npgsql provider)
 - Angular / TypeScript
 - Docker Compose for local dependencies and deployment
 - xUnit, Testcontainers for integration tests
@@ -55,7 +55,75 @@ AI supports the learning workflow; it is not the product. Deterministic data (do
 
 ## Run locally
 
-Not yet available. The first implementation slice adds this section together with the code.
+Requirements: the [.NET 10 SDK](https://dotnet.microsoft.com/download) and Docker (for PostgreSQL and the integration tests). No frontend exists yet (Slice 2).
+
+```bash
+# 1. Start PostgreSQL (data lives in the named volume `postgres-data`)
+docker compose up -d
+
+# 2. Run the API; in Development it applies the migrations and seeds the sample documents when the database is empty
+dotnet run --project src/AdaptiveReader.Api
+```
+
+The API listens on `http://localhost:5000`. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
+
+Try it:
+
+```bash
+curl http://localhost:5000/api/health
+curl http://localhost:5000/api/documents
+# take an id and a section id from the previous responses:
+curl http://localhost:5000/api/documents/<documentId>
+curl http://localhost:5000/api/documents/<documentId>/sections/<sectionId>
+```
+
+The OpenAPI document (Development only) is at `http://localhost:5000/openapi/v1.json`.
+
+The development connection string is in `src/AdaptiveReader.Api/appsettings.Development.json` and matches `compose.yaml` (user, password, and database `adaptive_reader` / `adaptive_reader_dev`; the container only listens on `127.0.0.1`). Override it with the `ConnectionStrings__Default` environment variable or `dotnet user-secrets`. Never commit real credentials.
+
+To start over with an empty database (the seed runs again on the next start):
+
+```bash
+docker compose down -v
+```
+
+### Sample data
+
+The seed imports `samples/de/*.md` and `samples/en/*.md` for the seeded user. Both files are synthetic; provenance is recorded in [samples/README.md](samples/README.md).
+
+### Database migrations
+
+Migrations live in `src/AdaptiveReader.Core/Persistence/Migrations`. To add one (needs `dotnet tool install --global dotnet-ef`; no database connection is required):
+
+```bash
+dotnet ef migrations add <Name> --project src/AdaptiveReader.Core --startup-project src/AdaptiveReader.Api --output-dir Persistence/Migrations
+```
+
+## Tests
+
+```bash
+# Unit tests: text normalisation, section and sentence splitting, importer. No Docker needed.
+dotnet test tests/AdaptiveReader.Core.Tests
+
+# Integration tests: the real API against a PostgreSQL container started by Testcontainers. Docker must be running.
+dotnet test tests/AdaptiveReader.Api.Tests
+
+# Everything
+dotnet test AdaptiveReader.sln
+```
+
+CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on pull requests and on pushes to `main`.
+
+## Repository layout
+
+```text
+src/AdaptiveReader.Api        host, endpoints, DI, OpenAPI
+src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
+src/AdaptiveReader.Providers  placeholder for the LLM and TTS adapters (Slices 8 and 9)
+tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration)
+samples/                      synthetic sample texts used by the development seed
+docs/                         product and architecture documentation
+```
 
 ## Portfolio intent
 

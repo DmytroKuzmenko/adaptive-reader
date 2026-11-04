@@ -1,0 +1,24 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.trx
+# Environment and secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+secrets.json
+# Node (frontend arrives in a later slice)
+node_modules/
+web/dist/
+web/.angular/
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db

@@ -121,10 +121,10 @@ Criteria are written so that another coding agent can implement them without inv
 **S1. As a reader, I can add a text by pasting it.**
 
 - `POST /api/documents` accepts `language` (`de` | `en`), optional `title`, and `text`.
-- Text is normalised before anything else: BOM removed, `\r\n` and `\r` become `\n`, tabs and non-breaking spaces become regular spaces, trailing whitespace on lines removed.
-- Rejected with 400 and an error code when: text is empty after normalisation; text exceeds 1,000,000 characters; language is not `de` or `en`; title exceeds 200 characters.
+- Text is normalised before anything else: BOM removed, `\r\n` and `\r` become `\n`, tabs and non-breaking spaces become regular spaces, trailing whitespace on lines removed. Implementation details: the BOM (U+FEFF) is removed wherever it occurs; "non-breaking spaces" are U+00A0 and U+202F; leading and trailing blank lines of the whole text are removed (so that a trailing newline does not defeat duplicate detection); indentation and spacing inside lines are kept.
+- Rejected with 400 and an error code when: text is empty after normalisation; text exceeds 1,000,000 characters (measured on the text as sent, before normalisation); language is not `de` or `en`; title exceeds 200 characters.
 - If the user already has a document with the same target language and identical normalised text, the request is rejected with 409 and the existing document id. Titles do not matter for this check.
-- Title default: the first non-empty line, with leading `#` characters removed, trimmed to 120 characters. If the user provides a title it is used unchanged (trimmed).
+- Title default: the first non-empty line, with leading `#` characters removed, trimmed to 120 characters (`Untitled` if nothing is left). If the user provides a title it is used unchanged (trimmed).
 - Word count is computed at import as the number of whitespace-separated tokens containing at least one letter or digit, and stored.
 - Response: 201 with the document id, title, language, section count, and word count.
 
@@ -138,7 +138,7 @@ Criteria are written so that another coding agent can implement them without inv
 **S3. Paragraphs and sentences are produced by a rule-based splitter.**
 
 - Paragraphs are separated by one or more blank lines. Single line breaks inside a paragraph are treated as spaces.
-- Sentence boundaries: a `.`, `!`, `?`, or `…` (optionally followed by closing quotes or brackets `"”’)]`) followed by whitespace and then an uppercase letter, an opening quote, or a digit.
+- Sentence boundaries: a `.`, `!`, `?`, or `…` (a run of these counts as one terminator; optionally followed by closing quotes or brackets) followed by whitespace and then an uppercase letter, an opening quote, or a digit. The closing characters are `"` `”` `“` `’` `‘` `'` `«` `)` `]` (`“` and `«` are the German closing quotes); the opening quotes are `"` `“` `„` `‘` `‚` `'` `»` `«`. Brackets do not open a sentence. The abbreviation, number, and initial rules below apply only to a single `.`, so `...` is a normal terminator.
 - Not a boundary: a period that ends a token in the abbreviation list for the language (German: `z. B.`, `bzw.`, `usw.`, `Dr.`, `Nr.`, `ca.`, `evtl.`, `Hr.`, `Fr.`; English: `Mr.`, `Mrs.`, `Ms.`, `Dr.`, `e.g.`, `i.e.`, `etc.`, `vs.`), a period inside a number (`3.5`), a period after a single uppercase letter (`J. Smith`), or a period immediately after a token of one to four digits (`am 3. Oktober`, `Kapitel 2. Teil`). The last rule means a sentence that ends with a bare number is merged with the following sentence; that is an accepted cost of not having a linguistic parser.
 - A sentence never spans paragraphs. Each sentence stores `paragraphIndex` (zero-based within the section) and `order` (zero-based within the section).
 - Segmentation errors are acceptable in the MVP. They must never lose or duplicate characters. Losslessness is defined against the *canonical paragraph text*: the paragraph after S1 normalisation, with every line break and run of whitespace replaced by a single space and leading/trailing whitespace removed. Splitting only cuts this string at whitespace positions and trims the pieces; therefore joining the paragraph's sentences with single spaces must reproduce the canonical paragraph text exactly. Tests assert this property.

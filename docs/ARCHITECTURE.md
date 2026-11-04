@@ -108,7 +108,7 @@ Minimal APIs, one `Map<Module>Endpoints()` extension per module, all under `/api
 
 Conventions:
 
-- Errors are RFC 9457 `ProblemDetails` with an extra `code` property (`document_duplicate`, `explanation_unavailable`, `speech_unavailable`, `validation_failed`, …). Codes are listed in one static class.
+- Errors are RFC 9457 `ProblemDetails` with an extra `code` property (`document_duplicate`, `explanation_unavailable`, `speech_unavailable`, `validation_failed`, …). Codes are listed in one static class. The class is `ErrorCodes` in `AdaptiveReader.Api/Endpoints`; ProblemDetails produced by the framework (unknown route, unhandled exception) get a generic code (`not_found`, `internal_error`, …) so that every error response carries one.
 - Resources of another user are `404`.
 - `GET /api/health` is anonymous and checks the database connection.
 - OpenAPI document generated in development; the frontend derives TypeScript types from it (see §7).
@@ -175,7 +175,7 @@ erDiagram
 | `User` | `Id`, `ExplanationLanguage`, `CreatedAt` | One row seeded. No credentials stored. |
 | `Document` | `Id`, `UserId`, `Title`, `Language` (`de`/`en`), `NormalizedText`, `ContentHash` (SHA-256 of language + text), `WordCount`, `CreatedAt` | Unique `(UserId, ContentHash)`. Immutable except `Title`. Library ordering uses `ReadingProgress.UpdatedAt`, falling back to `CreatedAt`. |
 | `Section` | `Id`, `DocumentId`, `Order`, `Title` | Unique `(DocumentId, Order)`. Cascade delete. |
-| `Sentence` | `Id`, `SectionId`, `Order`, `ParagraphIndex`, `Text` | Unique `(SectionId, Order)`. Cascade delete. Index on `SectionId`. |
+| `Sentence` | `Id`, `SectionId`, `Order`, `ParagraphIndex`, `Text` | Unique `(SectionId, Order)`, which also serves lookups by `SectionId`, so there is no separate index. Cascade delete. |
 | `ReadingProgress` | PK `(UserId, DocumentId)`, `SectionId`, `SentenceId`, `UpdatedAt` | Cascade delete with the document. |
 | `VocabularyItem` | `Id`, `UserId`, `Language`, `Headword`, `NormalizedHeadword`, `Status`, `CreatedAt`, `UpdatedAt` | Unique `(UserId, Language, NormalizedHeadword)`. |
 | `WordEncounter` | `Id`, `VocabularyItemId`, `SentenceId?`, `SurfaceForm`, `SentenceText`, `DocumentTitle`, `DocumentId?`, `SectionId?`, `Note?`, `CreatedAt` | Cascade delete with the item; `SentenceId`, `DocumentId`, `SectionId` set null when the document is deleted. Unique `(VocabularyItemId, SentenceId)` where `SentenceId` is not null. |
@@ -291,7 +291,7 @@ Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`
 ## 10. Local development
 
 - `compose.yaml` starts PostgreSQL with a named volume. Nothing else runs in Docker during development.
-- Backend: `dotnet run --project src/AdaptiveReader.Api` on `https://localhost:5001`; applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty.
+- Backend: `dotnet run --project src/AdaptiveReader.Api` on `http://localhost:5000` (the `https` launch profile serves `https://localhost:5001`); applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty.
 - Frontend: `npm start` in `web/` on `http://localhost:4200` with a proxy configuration that forwards `/api` to the backend, so the cookie is same-origin.
 - Providers default to `Fake` in the `Development` environment; real keys go into `dotnet user-secrets`.
 - Single `README` section "Run locally" with those three commands is part of the definition of done for the first slice.

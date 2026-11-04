@@ -17,7 +17,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 1 ☐ Backend walking skeleton: the sample document exists and can be fetched
+## Slice 1 ◐ Backend walking skeleton: the sample document exists and can be fetched
 
 **User-visible outcome.** `curl` (or the OpenAPI page) lists one seeded German and one seeded English public-domain document and returns a section with its sentences. Database runs in Docker. CI runs tests.
 

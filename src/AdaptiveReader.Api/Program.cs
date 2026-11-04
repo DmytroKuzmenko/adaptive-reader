@@ -1,0 +1,67 @@
+using AdaptiveReader.Api.Endpoints;
+using AdaptiveReader.Core.Persistence;
+using AdaptiveReader.Core.Users;
+using Microsoft.EntityFrameworkCore;
+
+var builder = WebApplication.CreateBuilder(args);
+
+// Structured logging: readable single-line output while developing, JSON with scopes (trace id) everywhere else.
+builder.Logging.ClearProviders();
+if (builder.Environment.IsDevelopment())
+{
+    builder.Logging.AddSimpleConsole(options =>
+    {
+        options.SingleLine = true;
+        options.TimestampFormat = "HH:mm:ss ";
+    });
+}
+else
+{
+    builder.Logging.AddJsonConsole(options =>
+    {
+        options.IncludeScopes = true;
+        options.UseUtcTimestamp = true;
+        options.TimestampFormat = "O";
+    });
+}
+
+// The connection string is read when the context is first resolved so that host-level overrides (tests) apply.
+builder.Services.AddDbContext<AppDbContext>((services, options) =>
+{
+    var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString("Default")
+        ?? throw new InvalidOperationException(
+            "Connection string 'ConnectionStrings:Default' is not configured. See README, 'Run locally'.");
+    options.UseNpgsql(connectionString);
+});
+
+builder.Services.AddScoped<ICurrentUser, SeededCurrentUser>();
+builder.Services.AddProblemDetails(options =>
+    options.CustomizeProblemDetails = context => ErrorCodes.EnsureCode(context.ProblemDetails));
+builder.Services.AddOpenApi();
+
+var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+
+// Migrations and the sample seed are applied automatically in Development and in the integration tests only.
+if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseStartup");
+    await DevelopmentSeeder.MigrateAndSeedAsync(db, Path.Combine(AppContext.BaseDirectory, "samples"), logger);
+}
+
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();
+}
+
+app.MapHealthEndpoints();
+app.MapDocumentEndpoints();
+
+app.Run();
+
+// Makes the entry point visible to WebApplicationFactory in the integration tests.
+public partial class Program;

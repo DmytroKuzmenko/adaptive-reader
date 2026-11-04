@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\AdaptiveReader.Core\AdaptiveReader.Core.csproj" />
+    <ProjectReference Include="..\AdaptiveReader.Providers\AdaptiveReader.Providers.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Sample texts used by the development seed; copied next to the binaries (and into publish output). -->
+    <Content Include="..\..\samples\**\*.md" Link="samples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
