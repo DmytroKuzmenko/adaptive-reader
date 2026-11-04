@@ -5,7 +5,7 @@ Each slice ends with a runnable repository and a user-visible result. A Claude C
 
 Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkbox when a slice is merged.
 
-> **Cloud implementation checkpoint (2026-11-04):** Slices 1–4 have green CI on stacked Draft PRs #1 → #2 → #4 → #5 but are not yet merged or smoke-tested locally. A separate PR #3 contains a divergent S3 backend and distinct tests; do not merge it into the stack. See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the reconciliation and cleanup gates. Slice checkboxes remain ◐ until merge and validation.
+> **Cloud implementation checkpoint (2026-11-04):** Slices 1–4 have green CI on stacked Draft PRs #1 → #2 → #4 → #5 and were smoke-tested locally on 2026-11-04 (migrations, browser at 360px); they are not yet merged. A separate PR #3 contains a divergent S3 backend and distinct tests; do not merge it into the stack. See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the reconciliation and cleanup gates. Slice checkboxes remain ◐ until merge and validation.
 
 ## Definition of done for every slice
 

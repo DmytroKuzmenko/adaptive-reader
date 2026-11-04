@@ -2,6 +2,8 @@
 
 **Canonical checkpoint for finishing the two parallel Claude Cloud sessions.** Read this before continuing locally. Do not repeat the completed architecture audit.
 
+> **Update (2026-11-04, consolidation session):** the readiness gates below were run on a real PostgreSQL, the real app and a real Chromium; results, two defects found and fixed, and the merge/cleanup sequence are in [Consolidation results](#consolidation-results-2026-11-04) at the end of the gates. Branch `claude/adaptive-reader-consolidate-slices-gp265f` = PR #5 + the fixes recorded there.
+
 ## Product and current boundary
 
 Adaptive Reader is a personal German/English language-learning reader designed for real daily use. The current implementation covers reading, text import, and persisted reading position. Later slices add authentication, vocabulary encounters, context-aware AI explanations and speech. The reader is not yet safe to expose to the internet: **there is no authentication** and the API deliberately refuses to start outside `Development` / `Testing`.
@@ -43,7 +45,7 @@ main
 | #4 | Backend/frontend CI green at `3683b39`; 27 frontend tests reported locally |
 | #5 | Backend/frontend CI green at `e243e99`; 44 frontend tests reported locally |
 
-These are **historical results at recorded commits**, not a claim that the current docs-only head has already passed CI. No local developer smoke test or real-device UI check has been performed. Build/test results do not establish browser behavior or migration validity.
+These are **historical results at recorded commits**, not a claim that the current docs-only head has already passed CI. As of the consolidation session, the local smoke test, the migrations and a 360px browser run have been performed (see below); a physical-device check has not.
 
 ## Two S3 implementations: mandatory reconciliation before deleting #3
 
@@ -72,6 +74,145 @@ Only after the useful tests and any findings are integrated, retested, and docum
 7. **Branch cleanup last:** delete merged branches after no open PR depends on them. Close #3 as superseded **only after** reconciliation and then delete its branch. Do not force-push/rebase the stack merely for tidiness.
 
 **No one should merge #3 as if it were the continuation of #2.**
+
+## Consolidation results (2026-11-04)
+
+Run by a Claude Code cloud session on branch `claude/adaptive-reader-consolidate-slices-gp265f` (PR #5 head `d551bcc` plus the commits listed under "Changes made"). Environment: Ubuntu 24.04 container, .NET SDK 10.0.114 (Ubuntu package), Node 22.23, Chromium (Playwright) at 360×740 with touch emulation, `dotnet-ef` 10.0.14. Every result below was observed in this session.
+
+### Gate checklist
+
+| # | Gate | Result | Evidence |
+|---|---|---|---|
+| 1 | Local smoke: fresh DB, `dotnet run` (Development), `ng serve` | ✅ | Empty `adaptive_reader` database created, migrated and seeded by the app (2 documents); API on :5000, Angular dev server on :4200 proxying `/api` |
+| 2 | Browser behaviour | ✅ 28/28 scripted checks, with two caveats below | See "Browser smoke" |
+| 3 | Migrations on disposable PostgreSQL | ✅ | See "Migrations" |
+| 4 | #3 vs #4 reconciliation | ✅ | See "PR #3 reconciliation" |
+| 5 | Fail-closed guard intact | ✅ | `Program.cs` guard untouched; `ProductionStartupTests` pass; starting with no environment set (Production) exits with "Refusing to start in the 'Production' environment… SeededCurrentUser" |
+| 6–7 | Merge, cleanup | ⏳ not done, awaiting authorization | See "Merge and cleanup plan" |
+
+### Build and tests (at the final commit of this branch)
+
+| Check | Result |
+|---|---|
+| `dotnet build AdaptiveReader.sln -c Release` | 0 warnings, 0 errors |
+| `AdaptiveReader.Core.Tests` | 142/142 |
+| `AdaptiveReader.Api.Tests` (Testcontainers `postgres:17-alpine`, as in CI) | 73/73 (62 before this session + 11 ported/new) |
+| Angular `npm test` | 47/47 in 10 files (44 before + 3 new) |
+| Angular `npm run build` | succeeds |
+| `npm run api:types` | no diff, so `schema.d.ts` matches `web/openapi/v1.json` |
+
+GitHub CI has **not** been run on these new commits; it only triggers on a pull request or a push to `main`.
+
+### Migrations
+
+Disposable PostgreSQL **16.15** (the project targets 17; the migrations use no version-specific features, and the Testcontainers suite ran against 17). Commands used `--project src/AdaptiveReader.Core --startup-project src/AdaptiveReader.Api --configuration Release --no-build`. Note `-c` means `--context` in `dotnet ef`; use `--configuration`.
+
+- `dotnet ef migrations list` finds both: `20261104000000_InitialCreate`, `20261105000000_AddReadingProgress`. The hand-written `AddReadingProgress` has no Designer file but carries `[DbContext]`/`[Migration]` attributes, so it is discovered and applied.
+- `dotnet ef migrations has-pending-model-changes`: "No changes have been made to the model since the last migration."
+- **Empty database → latest:** both migrations apply cleanly.
+- **Upgrade path:** database at `InitialCreate` with a user, document, section and two sentences inserted; migrating to latest applied only `AddReadingProgress`, data intact (1/1/2 rows).
+- **Schema equality:** `pg_dump -s` of the empty-create database and the upgraded database is identical (apart from pg_dump's random `\restrict` token).
+- **Cascades on `reading_progress`:** deleting the document removed the progress row; deleting the user removed documents, progress and sentences. PK `(UserId, DocumentId)` and four cascading foreign keys confirmed.
+- **Down/Up:** reverting `AddReadingProgress` drops the table; re-applying restores it.
+
+### Browser smoke (Chromium 360×740, touch, real API and database)
+
+All 28 checks passed (`results.json` is not committed; the script lived in the session scratchpad):
+
+- **No horizontal scroll** (`documentElement.scrollWidth <= innerWidth`) on: library, import page, duplicate state, reader, reader at the large font size, TOC drawer open, library with progress, delete dialog. Screenshots were inspected by eye for the library, reader, TOC, rename dialog and duplicate state.
+- **Import:** empty form blocked client-side; a 60-paragraph synthetic text with two `#` headings imports and lands in the reader on section 1; re-importing the same text shows "Open existing document" (the one 409 console line).
+- **Rename** (menu → dialog → Save) updates the title. **Delete:** Cancel keeps the document, confirm removes it (API then answers 404). **Re-import after delete** gives a new id.
+- **Position:** opening a section saves immediately; scrolling is saved after the 2 s throttle; **reload restores the same sentence at the top**; Next saves the new section at once; the library shows the percentage and Continue and lists the most recently read document first; **Continue** reopens the saved section and sentence; `/read/:id` without a section lands on the saved section; TOC navigation saves.
+- **Tab visibility:** a held (throttled) position was flushed to the server within 500 ms of `visibilitychange`; closing the tab (`pagehide`, keepalive PUT) saved a held position.
+
+Not covered, and not claimed:
+
+- The `visibilitychange` check **simulated** the hidden state (overrode `document.visibilityState` and dispatched the event); headless Chromium cannot truly background a tab. The close-tab check used a real page close.
+- No physical phone and no Safari/Firefox. Touch was emulated, not real.
+- Only the dev server was used; there is no production SPA hosting until Slice 5.
+- Fonts (Roboto, Material Icons) loaded from Google Fonts in this run. `index.html` depends on that CDN; offline, icons render as text.
+
+### Defects found and fixed
+
+1. **Malformed or wrongly typed JSON bodies returned 500 in Development** (POST/PATCH/PUT). ASP.NET rethrows body-binding failures in Development unless `RouteHandlerOptions.ThrowOnBadRequest = false`. Integration tests missed it because they run in `Testing`. Fixed in `Program.cs`; the new test runs in both `Testing` and `Development` and fails without the fix. PR #3 had this fix; #4 did not.
+2. **Rename dialog reloaded the page and never sent the PATCH in a real browser.** `<form (ngSubmit)>` without `[formGroup]` is not handled by `ReactiveFormsModule`, so the browser submitted the form natively. The component test mocked the dialog, so jsdom never saw it. Fixed with a `FormGroup`; `rename-dialog.spec.ts` fails against the old template.
+
+### PR #3 reconciliation
+
+#4's contract was kept unchanged (`duplicate_document`, `documentId`, specific codes; the OpenAPI snapshot and generated types did not change). `DocumentEndpoints.cs` was not replaced and no #3 commit was cherry-picked.
+
+| PR #3 scenario | Status in the selected line |
+|---|---|
+| POST import and read back | Already covered (`Import_returns_201…`) |
+| Trimmed provided title | Already covered |
+| Title of exactly 200 characters (POST) | **Ported** (also PATCH) |
+| Invalid language / text / title / headings-only / >1M | Already covered (different, more specific codes) |
+| Rejected input creates nothing | **Ported** |
+| Malformed bodies → 400 | **Ported**, extended to PATCH/PUT and to Development; **fixed a defect** |
+| Duplicate → 409 with existing id, title and line endings ignored | Already covered for title and trailing newline; CRLF **ported** |
+| Duplicate after rename | **Ported** |
+| Other language / other user allowed | Already covered |
+| 8 concurrent identical imports → one 201, seven 409 | **Ported** (passes; the unique-index race handling works) |
+| PATCH summary, blank/over-long title, unknown id, other user unchanged | Already covered |
+| DELETE cascade, unknown id, other user survives | Already covered |
+| Re-import after delete | **Ported** |
+| Repeat delete → 404 | **Ported** |
+| Users only see their own imports | **Ported** |
+| German sentence read-back (`Dr. Lehmann…`) | **Ported** |
+| `validation_failed` with per-field `errors` map | **Deliberately not ported** (different public contract) |
+| `HeaderCurrentUser` test helper | **Not needed** (#4 has `FixedUser`) |
+| `docs/MVP_SPEC.md` S1/S5 edits | Not applied; #4's spec text already matches its contract |
+
+Nothing unique to #3 remains worth keeping. PR #3 can be closed as superseded and its branch deleted (after the merge, see below).
+
+### Remaining issues
+
+- **Authentication is absent** (Slice 5). The guard stays; never deploy this configuration publicly.
+- Real-device and Safari/Firefox checks are still outstanding (see caveats above).
+- `index.html` loads Roboto and Material Icons from Google Fonts. Self-hosting is a later polish item, not needed now.
+- `AddReadingProgress` has no Designer file; harmless (tests and `has-pending-model-changes` pass). Regenerating one would change history for no benefit.
+- Warnings are not yet treated as errors (build has none).
+- The CI workflow only runs on pull requests and pushes to `main`.
+- Slice checkboxes in `IMPLEMENTATION_PLAN.md` stay ◐ until merge, per the plan's own rule. After the merge they can be ticked (S1–S4) in one small docs commit.
+
+### Merge and cleanup plan (nothing below has been executed)
+
+Back up first; these are the heads at the time of writing:
+
+```text
+main                                   0273a67
+feat/mvp-slice-1-backend               2f50149   (#1)
+feat/mvp-slice-2-angular-reader        c5c8f7d   (#2)
+feat/mvp-slice-3-document-api          81ea7ea   (#3, superseded)
+feat/mvp-slice-3-import                3683b39   (#4)
+feat/mvp-slice-4-progress              d551bcc   (#5)
+claude/adaptive-reader-consolidate-slices-gp265f   (#5 + fixes + this doc)
+```
+
+`#1 ⊂ #2 ⊂ #4 ⊂ #5 ⊂ consolidation branch` is a strict linear ancestry (verified with `git merge-base --is-ancestor`), so no history rewriting is needed.
+
+1. **Bring the fixes into the PR #5 branch.** Preferred: a plain fast-forward (no force), so #5 carries everything and its CI runs on the fixes:
+   `git push origin claude/adaptive-reader-consolidate-slices-gp265f:feat/mvp-slice-4-progress`
+   (Alternative if you prefer not to touch that branch: open one PR from the consolidation branch into `feat/mvp-slice-4-progress`.)
+2. Wait for both CI jobs (backend, frontend) to be green on PR #5.
+3. **Retarget PR #5's base to `main`** and mark it ready for review. Its diff is now the whole S1–S4 line.
+4. **Merge PR #5 with a merge commit** (not squash, not rebase). Because #1, #2 and #4 are ancestors of the merged head, GitHub marks them merged too, and the history of each slice stays intact. Squashing would orphan the stacked PRs and force conflicts.
+5. Confirm `main` has the slices and CI is green on `main`.
+6. **Close PR #3** as superseded with a comment pointing to this section.
+7. **Delete branches** once `main` contains them:
+
+| Branch | Safe to delete | Why |
+|---|---|---|
+| `feat/mvp-slice-1-backend` | after step 4 | ancestor of `main` |
+| `feat/mvp-slice-2-angular-reader` | after step 4 | ancestor of `main` |
+| `feat/mvp-slice-3-import` | after step 4 | ancestor of `main` |
+| `feat/mvp-slice-4-progress` | after step 4 | merged head of PR #5 |
+| `claude/adaptive-reader-consolidate-slices-gp265f` | after step 4 | contents already in `main` (if the fast-forward in step 1 was used) |
+| `feat/mvp-slice-3-document-api` | after step 6 | superseded; its distinct tests are ported (table above) |
+
+Do **not** delete any branch that is still the base of an open PR; with step 3 the only remaining base is `main`. Verify each deletion with `git merge-base --is-ancestor origin/<branch> origin/main` before deleting (the check does not apply to `feat/mvp-slice-3-document-api`, which is deliberately not merged).
+
+8. Tick S1–S4 in `IMPLEMENTATION_PLAN.md` (docs-only commit on `main` or the first Slice 5 branch), then start Slice 5 from a fresh branch off `main`.
 
 ## Next implementation: S5 authentication
 
