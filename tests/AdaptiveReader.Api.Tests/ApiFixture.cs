@@ -1,5 +1,8 @@
+using AdaptiveReader.Core.Users;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Testcontainers.PostgreSql;
 
 namespace AdaptiveReader.Api.Tests;
@@ -37,6 +40,12 @@ public sealed class ApiFactory(string connectionString) : WebApplicationFactory<
     {
         builder.UseEnvironment("Testing");
         builder.UseSetting("ConnectionStrings:Default", connectionString);
+        builder.ConfigureServices(services =>
+        {
+            services.AddHttpContextAccessor();
+            services.RemoveAll<ICurrentUser>();
+            services.AddScoped<ICurrentUser, HeaderCurrentUser>();
+        });
     }
 }
 

@@ -1,6 +1,7 @@
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Persistence;
 using AdaptiveReader.Core.Users;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -47,6 +48,8 @@ if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("
 builder.Services.AddScoped<ICurrentUser, SeededCurrentUser>();
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context => ErrorCodes.EnsureCode(context.ProblemDetails));
+// Malformed request bodies become plain 400s (then ProblemDetails) in every environment, not exceptions in Development.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 builder.Services.AddOpenApi();
 
 var app = builder.Build();

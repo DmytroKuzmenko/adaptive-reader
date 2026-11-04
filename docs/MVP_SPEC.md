@@ -126,7 +126,8 @@ Criteria are written so that another coding agent can implement them without inv
 - If the user already has a document with the same target language and identical normalised text, the request is rejected with 409 and the existing document id. Titles do not matter for this check.
 - Title default: the first non-empty line, with leading `#` characters removed, trimmed to 120 characters (`Untitled` if nothing is left). If the user provides a title it is used unchanged (trimmed).
 - Word count is computed at import as the number of whitespace-separated tokens containing at least one letter or digit, and stored.
-- Response: 201 with the document id, title, language, section count, and word count.
+- Response: 201 with the document id, title, language, section count, and word count. Concretely: `201` with `{ id, title, language, sectionCount, wordCount }` and a `Location: /api/documents/{id}` header.
+- Errors are ProblemDetails (`application/problem+json`) with a stable `code`. Validation failures are `400` with `code: validation_failed` and an `errors` map of field (`language`, `title`, `text`) to messages; a malformed or missing JSON body is also `400 validation_failed`. A duplicate is `409` with `code: document_duplicate` and `existingDocumentId`. Documents of other users never take part in duplicate detection.
 
 **S2. Section splitting is deterministic and predictable.**
 
@@ -154,7 +155,7 @@ Criteria are written so that another coding agent can implement them without inv
 
 **S5. As a reader, I can rename and delete a document.**
 
-- `PATCH /api/documents/{id}` accepts a new title (1–200 characters).
+- `PATCH /api/documents/{id}` accepts a new title (1–200 characters). The title is trimmed first; a blank or over-long title is `400 validation_failed` (field `title`). The response is `200` with the updated document summary (`{ id, title, language, wordCount, sectionCount, createdAt }`, the same shape as a list entry).
 - `DELETE /api/documents/{id}` removes the document, its sections, sentences, reading progress, and explanations linked to its sentences. Encounters survive: their `sentenceId` becomes null and their snapshot of sentence text and document title remains visible.
 - The reader asks for confirmation before deleting.
 

@@ -10,6 +10,7 @@ public static class ErrorCodes
 {
     public const string DocumentNotFound = "document_not_found";
     public const string SectionNotFound = "section_not_found";
+    public const string DocumentDuplicate = "document_duplicate";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -47,6 +48,29 @@ internal static class Problems
             title: "Database unavailable.",
             statusCode: StatusCodes.Status503ServiceUnavailable,
             extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.DatabaseUnavailable });
+
+    /// <summary>400 with <c>code = validation_failed</c> and an <c>errors</c> map of field name to messages.</summary>
+    public static IResult Validation(string field, string message) =>
+        Results.Problem(
+            title: "One or more validation errors occurred.",
+            detail: message,
+            statusCode: StatusCodes.Status400BadRequest,
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = ErrorCodes.ValidationFailed,
+                ["errors"] = new Dictionary<string, string[]> { [field] = [message] },
+            });
+
+    /// <summary>409 carrying the id of the document that already has the same language and text.</summary>
+    public static IResult DocumentDuplicate(Guid existingDocumentId) =>
+        Results.Problem(
+            title: "A document with the same language and text already exists.",
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = ErrorCodes.DocumentDuplicate,
+                ["existingDocumentId"] = existingDocumentId,
+            });
 
     private static IResult NotFound(string title, string code) =>
         Results.Problem(
