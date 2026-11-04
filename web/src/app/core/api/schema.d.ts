@@ -72,11 +72,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        CreateDocumentRequest: {
-            language?: null | string;
-            title?: null | string;
-            text?: null | string;
-        };
         CreatedDocumentResponse: {
             /** Format: uuid */
             id: string;
@@ -86,6 +81,11 @@ export interface components {
             sectionCount: number;
             /** Format: int32 */
             wordCount: number;
+        };
+        CreateDocumentRequest: {
+            language: null | string;
+            title: null | string;
+            text: null | string;
         };
         DocumentResponse: {
             /** Format: uuid */
@@ -154,7 +154,7 @@ export interface components {
             text: string;
         };
         UpdateDocumentRequest: {
-            title?: null | string;
+            title: null | string;
         };
     };
     responses: never;

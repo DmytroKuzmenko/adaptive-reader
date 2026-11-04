@@ -296,29 +296,6 @@
   },
   "components": {
     "schemas": {
-      "CreateDocumentRequest": {
-        "type": "object",
-        "properties": {
-          "language": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "text": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "CreatedDocumentResponse": {
         "required": [
           "id",
@@ -346,6 +323,34 @@
           "wordCount": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "CreateDocumentRequest": {
+        "required": [
+          "language",
+          "title",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "text": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -570,6 +575,9 @@
         }
       },
       "UpdateDocumentRequest": {
+        "required": [
+          "title"
+        ],
         "type": "object",
         "properties": {
           "title": {
