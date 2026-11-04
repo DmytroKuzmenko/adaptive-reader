@@ -35,6 +35,7 @@ Adaptation to CEFR level, review scheduling, speech recognition, and search over
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Backend and frontend structure, domain model, provider boundaries, testing, deployment |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture and product decisions with alternatives and consequences |
 | [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Vertical slices to build the MVP, plus open decisions |
+| [docs/CLOUD_HANDOFF-2026-11-04.md](docs/CLOUD_HANDOFF-2026-11-04.md) | Cloud checkpoint, stacked PR graph, duplicate S3 reconciliation and local verification |
 | [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) | Long-term product vision and feature ideas |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Phases after the MVP and portfolio checkpoints |
 | [CLAUDE.md](CLAUDE.md) | Working rules for coding-agent sessions |
