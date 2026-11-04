@@ -11,7 +11,7 @@ describe('toAppError', () => {
 
   it('keeps an unknown code and falls back to the ProblemDetails title', () => {
     const result = toAppError(failure(409, { title: 'Already exists.', code: 'some_new_code' }));
-    expect(result.code).toBe('duplicate_document');
+    expect(result.code).toBe('some_new_code');
     expect(result.message).toBe('Already exists.');
   });
 
