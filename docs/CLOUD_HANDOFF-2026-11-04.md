@@ -70,7 +70,7 @@ Only after the useful tests and any findings are integrated, retested, and docum
 3. **Migrations:** review hand-written initial migration and `20261105000000_AddReadingProgress.cs` (no Designer file) against the EF Core 10 model. Run `dotnet ef migrations list`, check for pending model changes, and apply on **disposable local PostgreSQL**. Validate clean create and upgrade from Slice 1 schema, and progress cascade. No production DB.
 4. **Conflict:** compare #3 and #4 with a test matrix; port missing #3 tests, especially concurrent import 8x, malformed JSON, duplicate-after-rename and re-import-after-delete. Keep #4's public API error contracts and regenerate the OpenAPI snapshot/types if they change.
 5. **Security:** confirm the fail-closed `SeededCurrentUser` startup guard stays enabled until Slice 5 authentication. Never deploy current development/Testing configuration to a publicly reachable host.
-6. **Only after those pass:** merge #1 → #2 → #4 → #5 in order, validating GitHub CI and re-targeting the next stacked PR to `main` after its parent is merged. This repository's current workflow runs CI only, but inspect workflows again before any merge. Keep a reversible backup of branch SHAs and don't auto-delete branches needed as bases by open PRs.
+6. **Only after those pass:** merge the stack (superseded by the single-merge sequence in "Merge and cleanup plan" below: retarget #2, #4 and #5 to `main`, merge #5 with a merge commit). This repository's current workflow runs CI only, but inspect workflows again before any merge. Keep a reversible backup of branch SHAs and don't auto-delete branches needed as bases by open PRs.
 7. **Branch cleanup last:** delete merged branches after no open PR depends on them. Close #3 as superseded **only after** reconciliation and then delete its branch. Do not force-push/rebase the stack merely for tidiness.
 
 **No one should merge #3 as if it were the continuation of #2.**
@@ -195,8 +195,8 @@ claude/adaptive-reader-consolidate-slices-gp265f   (#5 + fixes + this doc)
    `git push origin claude/adaptive-reader-consolidate-slices-gp265f:feat/mvp-slice-4-progress`
    (Alternative if you prefer not to touch that branch: open one PR from the consolidation branch into `feat/mvp-slice-4-progress`.)
 2. Wait for both CI jobs (backend, frontend) to be green on PR #5.
-3. **Retarget PR #5's base to `main`** and mark it ready for review. Its diff is now the whole S1–S4 line.
-4. **Merge PR #5 with a merge commit** (not squash, not rebase). Because #1, #2 and #4 are ancestors of the merged head, GitHub marks them merged too, and the history of each slice stays intact. Squashing would orphan the stacked PRs and force conflicts.
+3. **Retarget the bases of #2, #4 and #5 to `main`** (#1 already targets `main`) and mark #5 ready for review. #5's diff is now the whole S1–S4 line.
+4. **Merge PR #5 with a merge commit** (not squash, not rebase); never merge #1, #2 or #4 individually afterwards. GitHub marks a PR merged when its head commit becomes reachable from **that PR's own base branch**. This holds for #1 (base `main`) but would **not** hold for #2 and #4 while their bases are the slice-1 and slice-2 feature branches, which is why step 3 retargets them to `main` first. (An earlier version of this plan assumed all three would be marked merged automatically; that was wrong for the stacked bases.) Even then it is expected behaviour, not a guarantee: after the merge, check each PR's state and, if one is still open although its head is an ancestor of `main`, close it with a comment linking to #5. Squash or rebase would rewrite the commits and leave the lower PRs open with conflicting diffs.
 5. Confirm `main` has the slices and CI is green on `main`.
 6. **Close PR #3** as superseded with a comment pointing to this section.
 7. **Delete branches** once `main` contains them:

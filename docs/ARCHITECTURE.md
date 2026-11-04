@@ -108,7 +108,7 @@ Minimal APIs, one `Map<Module>Endpoints()` extension per module, all under `/api
 
 Conventions:
 
-- Errors are RFC 9457 `ProblemDetails` with an extra `code` property (`document_duplicate`, `explanation_unavailable`, `speech_unavailable`, `validation_failed`, …). Codes are listed in one static class. The class is `ErrorCodes` in `AdaptiveReader.Api/Endpoints`; ProblemDetails produced by the framework (unknown route, unhandled exception) get a generic code (`not_found`, `internal_error`, …) so that every error response carries one.
+- Errors are RFC 9457 `ProblemDetails` with an extra `code` property (`duplicate_document`, `explanation_unavailable`, `speech_unavailable`, `validation_failed`, …). Codes are listed in one static class. The class is `ErrorCodes` in `AdaptiveReader.Api/Endpoints`; ProblemDetails produced by the framework (unknown route, unhandled exception) get a generic code (`not_found`, `internal_error`, …) so that every error response carries one.
 - Resources of another user are `404`.
 - `GET /api/health` is anonymous and checks the database connection.
 - OpenAPI document generated in development; the frontend derives TypeScript types from it (see §7).
