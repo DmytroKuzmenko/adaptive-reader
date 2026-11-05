@@ -66,7 +66,7 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 
 **Alternatives.** No auth (unsafe once deployed). ASP.NET Core Identity (a dozen tables and flows for one user). External OIDC (an extra provider and setup for no current benefit).
 
-**Consequences.** Adding users later = new login mechanism + more `User` rows; no data migration. Password rotation does not invalidate existing cookies; acceptable for a personal deployment and documented in the spec.
+**Consequences.** Adding users later = new login mechanism + more `User` rows; no data migration. *(Revised by D15: password rotation now invalidates existing cookies.)*
 
 ## D7. AI output is stored, versioned, and never authoritative
 
@@ -145,3 +145,33 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 **Alternatives.** Kubernetes, managed PaaS with buildpacks (both fine later; neither is a requirement).
 
 **Consequences.** The app honours forwarded headers. Backups are a host cron job with `pg_dump`.
+
+## D15. Session stamp, login limiter counts all attempts, deny-by-default authorization
+
+**Decision.** (1) The auth cookie carries a stamp derived (HMAC) from the configured password and the cookie is rejected when the stamp no longer matches, so changing the password ends every session. This supersedes the "rotation does not invalidate cookies" consequence of D6. (2) The login rate limit is the built-in fixed-window limiter, 5 requests per minute per client IP, and it counts every login request, not only failures. (3) Authorization uses a fallback policy that requires an authenticated user, plus explicit `RequireAuthorization()` on every API group; only health, login, logout, the SPA shell and static files are anonymous.
+
+**Reason.** The app will be on the internet, and cookies are stateless tickets that cannot be revoked one by one, so rotating the password must be a working kill switch; a few lines give that without a session table. The built-in limiter runs before the endpoint, so it cannot know whether the password was right; with one user and a 5-per-minute budget, counting all attempts is simpler, stricter, and indistinguishable in practice (the spec says "attempts"). A fallback policy makes forgetting an annotation fail closed instead of open.
+
+**Alternatives.** Server-side session table (a new table and cleanup for one user). Counting only failed attempts with custom limiter code (more code, same protection). ASP.NET Identity security stamps (Identity is rejected in D6). Relying on per-endpoint annotations only (a missed one is an open endpoint).
+
+**Consequences.** A leaked password is fixed by changing it. A copied cookie still works until expiry or rotation (documented). Anonymous requests to unknown or missing paths get 401 rather than 404, which also hides which routes exist. An integration test enumerates the endpoint table so new routes cannot be added unprotected by accident.
+
+## D16. Forwarded headers only from configured proxies; compose pins the proxy network
+
+**Decision.** `X-Forwarded-For` and `X-Forwarded-Proto` are honoured only from addresses in `ForwardedHeaders:KnownProxies` / `ForwardedHeaders:KnownNetworks`, one hop. With neither configured they are ignored and a warning is logged. The compose `prod` profile gives its network a fixed, configurable subnet (`APP_SUBNET`) and trusts that subnet, because a reverse proxy on the host reaches the loopback-published port from the network's gateway address. Both ports are published on `127.0.0.1` only.
+
+**Reason.** The client IP drives the login limiter and logs, and the scheme drives the `Secure` cookie; both must be right behind TLS termination, but blindly trusting forwarded headers lets any client choose its own IP and escape the limiter.
+
+**Alternatives.** `ForwardedHeaders` with the framework defaults (loopback only: does not match Docker's gateway address). Trusting all proxies (spoofable). Terminating TLS in the app (certificate management inside the app for one user; D14 keeps TLS outside).
+
+**Consequences.** Deployments must keep the app reachable only through the proxy and put the proxy on the trusted network; a mismatch degrades safely to a single shared rate-limit bucket plus a startup warning, never to trusting arbitrary headers. Changing the subnet in `.env` changes the trusted range with it.
+
+## D17. Production database changes are an explicit `--migrate` step
+
+**Decision.** The same binary exposes `--migrate`: apply migrations, create the single user row if missing, never import sample documents, require no password, exit 0/1. Production never migrates on startup; it only logs a warning when migrations are pending. Development and tests still migrate and seed on start.
+
+**Reason.** Schema changes are the one operation in this deployment that can lose data, so they should be a deliberate step taken after a backup, not a side effect of restarting a container. The single user row must exist for login to work, and creating it in the same step keeps first install to one command without exposing the development sample seeder.
+
+**Alternatives.** Migrate on every start (convenient, but an unreviewed destructive migration runs on any restart). A separate migrator image or compose service (a second artifact for one command). SQL scripts (EF can generate them, but two code paths to keep consistent).
+
+**Consequences.** First install and every update run `docker compose --profile prod run --rm app --migrate` ([DEPLOYMENT.md](DEPLOYMENT.md)). Forgetting it yields a startup warning and `503 not_initialized` at login rather than silent schema changes.

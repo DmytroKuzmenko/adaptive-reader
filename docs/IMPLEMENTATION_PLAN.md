@@ -3,9 +3,9 @@
 Vertical slices for building the MVP in [MVP_SPEC.md](MVP_SPEC.md) on the architecture in [ARCHITECTURE.md](ARCHITECTURE.md).
 Each slice ends with a runnable repository and a user-visible result. A Claude Code session should implement **one slice at a time**, in order, and stop.
 
-Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkbox when a slice is merged.
+Status legend: ☐ not started · ◐ implemented or in progress, pending verification · ☑ done. Update the checkbox when a slice is merged.
 
-> **Status (2026-11-04):** Slices 1–4 are merged into `main` (merge commit `80440356e1a9b29490e09d7887cd42da354df515` of PR #5; CI green on `main`) after local verification of the migrations and a 360px browser run. The alternative Slice 3 backend (PR #3) is closed as superseded. Slice 5 is next. See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the evidence, the remaining branch cleanup, and the open items.
+> **Status (2026-11-04):** Slices 1–4 are merged into `main` (merge commit `80440356e1a9b29490e09d7887cd42da354df515` of PR #5; CI green on `main`) after local verification of the migrations and a 360px browser run. The alternative Slice 3 backend (PR #3) is closed as superseded. Slice 5 (login and container) is implemented and pending local verification ([SLICE5_VERIFICATION.md](SLICE5_VERIFICATION.md)). See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the evidence, the remaining branch cleanup, and the open items.
 
 ## Definition of done for every slice
 
@@ -123,12 +123,12 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 5 ☐ Login and a deployable container
+## Slice 5 ◐ Login and a deployable container
 
 **User-visible outcome.** The app asks for a password. It can be deployed with `docker compose` to a VPS and used on a phone as a plain reader with progress. This is the first slice the author can use daily.
 
 **Backend.**
-- Cookie authentication, `POST /api/auth/login`, `POST /api/auth/logout`, rate limiting on login, `ICurrentUser` backed by the cookie principal (replaces `SeededCurrentUser` outside tests), `GET /api/me` (without features yet), `PUT /api/me/settings`.
+- Cookie authentication, `POST /api/auth/login`, `POST /api/auth/logout`, rate limiting on login, `ICurrentUser` backed by the cookie principal (replaces `SeededCurrentUser` outside tests), `GET /api/me` (`features` are both `false` until the providers exist), `PUT /api/me/settings`.
 - Options validation: password required outside Development.
 - `--migrate` command-line switch; forwarded-headers support; SPA static file hosting.
 
@@ -141,7 +141,9 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 **Tests.**
 - Integration: 401 without cookie; login success and failure; rate limit returns 429 after 5 attempts; authenticated flow through the existing endpoints; settings update.
 
-**Acceptance criteria.** S14 in full, S15 without `features`. `docker compose --profile prod up` serves the SPA and API on one port.
+**Acceptance criteria.** S14 in full, S15 (`features` both `false` until Slices 8 and 9). `docker compose --profile prod up` serves the SPA and API on one port.
+
+**Status.** Implemented, **pending local verification** (not done until the checklist passes). Delivered: cookie auth with a session stamp, deny-by-default authorization, login limiter, forwarded headers from trusted proxies, `--migrate`, SPA hosting, `/api/me` and settings, Angular login/guard/401 handling/settings/sign-out, `Dockerfile`, compose `app` service, `.env.example`, `scripts/smoke-container.sh` and a CI job for it, [DEPLOYMENT.md](DEPLOYMENT.md). Decisions: D15–D17. Deviations and assumptions: `GET /api/me` already carries `features` (both `false`) because S15 and the task name it; the limiter counts all login attempts (D15); a cookie is bound to the current password (D15); the development password has a committed local default. Verified in the cloud session: .NET and Angular test suites against PostgreSQL 16, and a scripted 360 px Chromium run against the published app. **Not verified:** Docker image build, compose `prod` profile, `scripts/smoke-container.sh` outside CI, physical phone, Safari/Firefox, a real HTTPS proxy. Checklist: [SLICE5_VERIFICATION.md](SLICE5_VERIFICATION.md).
 
 **Depends on.** Slice 4.
 
@@ -193,7 +195,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 **Backend.**
 - `Explanations` module: contracts from ARCHITECTURE §6.1, `ExplanationPrompts` v1, `ExplanationCacheKey`, `GeneratedExplanation`, `ExplanationService` (context building with the 2,000-character cap, lookup, validation, storage, `regenerate`), `FakeExplanationProvider`.
-- `POST /api/explanations`; `GET /api/me` gains `features`.
+- `POST /api/explanations`; `GET /api/me` `features.explanations` is computed from `Providers:Explanation:Type` (it is `false` since Slice 5).
 - Step 2 of the slice: the real provider in `Providers` owning the resilience policy around the whole operation (max two attempts, 30 s per attempt, retry only on transient HTTP/network failure or invalid structured output; no separate `HttpClient` retry handler), structured JSON output parsing, token usage and model captured from the response, options validated on startup. Behind `Providers:Explanation:Type`.
 
 **Frontend.** Explanation panel in the action sheet flow with loading, error with *Retry*, `cached` badge for debugging, *Regenerate*, and prefilled save. Long-press sentence selection and the *Sentence* button.

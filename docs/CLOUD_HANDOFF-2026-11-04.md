@@ -1,5 +1,7 @@
 # Adaptive Reader: Cloud-to-Local Handoff (2026-11-04)
 
+> **Update (Slice 5):** the statements below that authentication is absent and that the host refuses to start outside Development/Testing describe the state before Slice 5. Slice 5 replaced `SeededCurrentUser` and that startup guard with cookie authentication and a fail-closed password requirement; see [SLICE5_VERIFICATION.md](SLICE5_VERIFICATION.md) and [DEPLOYMENT.md](DEPLOYMENT.md). The rest of this document is a historical record.
+
 **Canonical checkpoint for finishing the two parallel Claude Cloud sessions.** Read this before continuing locally. Do not repeat the completed architecture audit.
 
 > **Update (2026-11-04, consolidation session):** the readiness gates below were run on a real PostgreSQL, the real app and a real Chromium; results, two defects found and fixed, and the merge/cleanup sequence are in [Consolidation results](#consolidation-results-2026-11-04) at the end of the gates. Branch `claude/adaptive-reader-consolidate-slices-gp265f` = PR #5 + the fixes recorded there.

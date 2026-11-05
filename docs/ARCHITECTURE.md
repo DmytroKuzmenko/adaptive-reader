@@ -66,7 +66,9 @@ adaptive-reader/
     AdaptiveReader.Api.Tests/      integration tests: WebApplicationFactory + Testcontainers PostgreSQL, fake providers
   web/                             Angular workspace (single app)
   samples/                         public-domain sample texts used by the development seed
-  compose.yaml                     PostgreSQL for local development; app service added in the packaging slice
+  compose.yaml                     PostgreSQL for local development; `app` service under the `prod` profile
+  Dockerfile                       multi-stage production image (Angular build → .NET publish → runtime)
+  scripts/smoke-container.sh       builds the image and smoke-tests it through compose (run by CI)
   .github/workflows/ci.yml         build + test for backend and frontend
   docs/
   CLAUDE.md
@@ -110,7 +112,7 @@ Conventions:
 
 - Errors are RFC 9457 `ProblemDetails` with an extra `code` property (`duplicate_document`, `explanation_unavailable`, `speech_unavailable`, `validation_failed`, …). Codes are listed in one static class. The class is `ErrorCodes` in `AdaptiveReader.Api/Endpoints`; ProblemDetails produced by the framework (unknown route, unhandled exception) get a generic code (`not_found`, `internal_error`, …) so that every error response carries one.
 - Resources of another user are `404`.
-- `GET /api/health` is anonymous and checks the database connection.
+- `GET /api/health` is anonymous and checks the database connection. The auth endpoints (`POST /api/auth/login`, `POST /api/auth/logout`) are anonymous too; everything else under `/api` requires the session cookie and answers `401 unauthorized` without it (see section 8).
 - OpenAPI document generated in development; the frontend derives TypeScript types from it (see §7).
 
 ## 3. Frontend structure
@@ -271,10 +273,17 @@ The API is the contract between backend and frontend. It is documented by the ge
 
 ## 8. Authentication and ownership
 
-- **Personal first version**: one password in configuration, cookie authentication built into ASP.NET Core (no ASP.NET Identity, no user table with credentials). `POST /api/auth/login` compares the password in constant time and issues a 30-day sliding cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). Rate-limited with the built-in rate limiter.
-- **Current user**: `ICurrentUser` exposes the user id. Until the auth slice it returns the seeded user, and the host refuses to start outside `Development` and `Testing` so that the shared identity can never be exposed; after it, the id comes from the cookie principal. All module code depends only on `ICurrentUser`.
+- **Personal first version**: one password in configuration (`Auth:Password`), cookie authentication built into ASP.NET Core (no ASP.NET Identity, no user table with credentials). `POST /api/auth/login` compares the password in constant time (both sides are SHA-256 hashed, then compared with `CryptographicOperations.FixedTimeEquals`) and issues a 30-day sliding cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in every environment except Development, where plain-HTTP localhost would otherwise lose it). Any failure is the same generic `401 invalid_credentials`. The built-in rate limiter allows 5 login requests per minute per client IP (`429 too_many_requests` with `Retry-After`); all requests count, not only failures, because the limiter runs before the password is checked (D15).
+- **Deny by default**: the authorization *fallback policy* requires an authenticated user, so any endpoint that does not say otherwise, including unknown `/api/*` paths and static files that do not exist, answers `401` to anonymous callers. Every API group also declares `RequireAuthorization()` explicitly, and only `/api/health`, `/api/auth/login`, `/api/auth/logout`, the SPA shell and the static files are anonymous. An integration test enumerates the endpoint table and fails if a new route is neither on the allow-list nor protected.
+- **Current user**: `ICurrentUser` exposes the user id. `ClaimsCurrentUser` reads it from the cookie principal (`NameIdentifier`); every query still starts from `ICurrentUser.Id`. The one user is the seeded user row (`SeededUser.Id`), created by `--migrate` in production and by the development seed locally; login answers `503 not_initialized` if it is missing. The old `SeededCurrentUser` is gone. Tests replace the authentication scheme with a test handler that signs requests in as the seeded user, and have separate real-cookie suites.
+- **Session stamp**: the cookie carries an HMAC of a constant, keyed with the password. `OnValidatePrincipal` rejects cookies whose stamp does not match the configured password, so rotating the password signs every session out (D15). Cookies remain stateless tickets: a stolen copy cannot be revoked individually before it expires.
+- **Cookie keys**: ASP.NET Core Data Protection encrypts the cookie. In the container `DataProtection:KeysPath` points to a volume so sessions survive restarts and updates; without it, keys are ephemeral and every restart signs everyone out.
+- **Startup validation**: `Auth:Password` is validated at start (`ValidateOnStart`, forced before any database work). It must be non-empty everywhere; outside Development it must also be at least 12 characters and must not contain the `change-me` placeholder from `.env.example`. A production connection string that still uses the development database password is refused too. Development ships a local default password in `appsettings.Development.json`.
+- **Behind a reverse proxy** (D16): `X-Forwarded-For` and `X-Forwarded-Proto` are honoured only from proxies listed in `ForwardedHeaders:KnownProxies` (IP addresses) or `ForwardedHeaders:KnownNetworks` (CIDR ranges), one hop (`ForwardLimit = 1`), and the middleware runs first so the rate limiter, the cookie `Secure` handling and the logs see the real client. With neither setting the headers are ignored and a startup warning says so. Invalid entries stop the host.
 - **Multi-user readiness without SaaS features**: every root entity has `UserId`, every query filters by it, and the seeded user is a real row. Adding real users later means replacing the login endpoint and seeding more `User` rows. No roles, no tenant abstractions, no admin UI.
-- CSRF: the SPA and API are same-origin, CORS is **not** enabled for any origin, the cookie is `SameSite=Lax`, and all mutating endpoints require `Content-Type: application/json`, which cross-origin forms cannot send. If cross-origin API access is ever introduced, CSRF protection must be revisited (anti-forgery tokens or a custom-header requirement) before enabling CORS.
+- **CSRF**: the SPA and API are same-origin, CORS is **not** enabled for any origin, the cookie is `SameSite=Lax`, and request bodies must be `application/json`, which cross-origin forms cannot send. As defence in depth a small middleware refuses state-changing `/api` requests whose `Sec-Fetch-Site` is `cross-site` or `same-site` (`403 cross_site_request`); requests without the header (curl, tests) pass. If cross-origin API access is ever introduced, CSRF protection must be revisited (anti-forgery tokens or a custom-header requirement) before enabling CORS.
+- **Response hardening**: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store` on `/api` unless an endpoint sets its own (Slice 9's clips will). No Content-Security-Policy yet.
+- **SPA hosting**: when `wwwroot/index.html` exists (the container image), static files are served anonymously (`index.html` with `no-cache`, hashed `.js`/`.css` with a one-year `immutable` policy) and any other path without a file extension falls back to `index.html`; unknown `/api/*` paths never do.
 
 ## 9. Testing strategy
 
@@ -290,8 +299,8 @@ Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`
 
 ## 10. Local development
 
-- `compose.yaml` starts PostgreSQL with a named volume. Nothing else runs in Docker during development.
-- Backend: `dotnet run --project src/AdaptiveReader.Api` on `http://localhost:5000` (the `https` launch profile serves `https://localhost:5001`); applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty.
+- `compose.yaml` starts PostgreSQL with a named volume. Nothing else runs in Docker during development (the `app` service only exists under the `prod` profile).
+- Backend: `dotnet run --project src/AdaptiveReader.Api` on `http://localhost:5000` (the `https` launch profile serves `https://localhost:5001`); applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty. The development password is `development` (`appsettings.Development.json`).
 - Frontend: `npm start` in `web/` on `http://localhost:4200` with a proxy configuration that forwards `/api` to the backend, so the cookie is same-origin.
 - Providers default to `Fake` in the `Development` environment; real keys go into `dotnet user-secrets`.
 - Single `README` section "Run locally" with those three commands is part of the definition of done for the first slice.
@@ -299,8 +308,8 @@ Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`
 ## 11. Configuration and secrets
 
 - `appsettings.json` holds non-secret defaults; `appsettings.Development.json` sets `Fake` providers and the local connection string.
-- Secrets (`Auth:Password`, `Providers:Explanation:ApiKey`, `Providers:Speech:ApiKey`, production connection string) come from `dotnet user-secrets` locally and environment variables in Docker. A `.env.example` documents the variable names; `.env` is git-ignored.
-- Options classes with `ValidateDataAnnotations().ValidateOnStart()`. A missing password outside `Development` stops startup.
+- Secrets (`Auth:Password`, `Providers:Explanation:ApiKey`, `Providers:Speech:ApiKey`, production connection string) come from `dotnet user-secrets` locally and environment variables in Docker (`Auth__Password`, `ConnectionStrings__Default`). A `.env.example` documents the variable names with placeholders only; `.env` is git-ignored.
+- Options are validated on start (`ValidateOnStart`). A missing or weak password outside `Development` stops startup (section 8).
 - No secret is ever logged; provider adapters log model, latency, and token counts, never the request text at `Information` level.
 
 ## 12. Observability
@@ -309,9 +318,10 @@ Built-in `ILogger` with structured logging (JSON console output in production). 
 
 ## 13. Deployment shape
 
-- One container image built from a multi-stage Dockerfile: Angular build → .NET publish → runtime image serving `wwwroot` and `/api`.
-- `compose.yaml` production profile: `app` + `postgres` with a volume. TLS termination is done by a reverse proxy in front (for example Caddy) that is outside this repository's scope; the app must run correctly behind a proxy (`ForwardedHeaders`).
+- One container image built from a multi-stage `Dockerfile`: Angular build (`node`) → .NET publish (`sdk`) → runtime (`aspnet`, non-root user) serving `wwwroot` and `/api` on port 8080, with a health check against `/api/health`.
+- `compose.yaml` `prod` profile: `app` + `postgres` on a dedicated network with a pinned subnet (`APP_SUBNET`), volumes `postgres-data` and `app-keys`, both ports published on `127.0.0.1` only. The subnet doubles as the trusted proxy range for forwarded headers (D16). TLS termination is done by a reverse proxy in front (for example Caddy) that is outside this repository's scope; the app must run correctly behind a proxy (`ForwardedHeaders`, section 8). Operating instructions: [DEPLOYMENT.md](DEPLOYMENT.md).
 - Backups: `pg_dump` on a cron job on the host; documented, not automated by the app.
+- CI builds the image and runs `scripts/smoke-container.sh` against a throwaway compose project; it does not push or deploy anything.
 - Any small VPS or a container-hosting PaaS fits. Nothing in the application assumes a specific cloud.
 
 ## 14. What this architecture deliberately does not prepare for

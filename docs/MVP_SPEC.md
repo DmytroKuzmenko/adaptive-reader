@@ -253,15 +253,18 @@ Criteria are written so that another coding agent can implement them without inv
 
 **S14. As the only user, I sign in with a configured password.**
 
-- `POST /api/auth/login` with `password`. Comparison is constant-time against the configured value. Success sets an HttpOnly, Secure, SameSite=Lax cookie with a 30-day sliding expiration. Failure returns 401 with a generic message. The endpoint is rate-limited (5 attempts per minute per IP).
-- `POST /api/auth/logout` clears the cookie.
-- Every other `/api/*` endpoint except `/api/health` requires the cookie and returns 401 without it. The SPA redirects to the login page on 401.
-- The application fails to start if no password is configured in a non-development environment.
+- `POST /api/auth/login` with `password`. Comparison is constant-time against the configured value. Success returns `200` with the same body as `GET /api/me` and sets an HttpOnly, SameSite=Lax cookie with a 30-day sliding expiration; the cookie is also Secure in every environment except Development (plain-HTTP localhost). Failure returns `401` with the generic code `invalid_credentials` and the same body whether the password was wrong, empty or oversized. The endpoint is rate-limited: 5 attempts per minute per client IP, then `429 too_many_requests` with `Retry-After`. All login requests count towards the limit (see D15). Behind a reverse proxy the client IP comes from forwarded headers sent by a configured trusted proxy only.
+- `POST /api/auth/logout` clears the cookie (`204`; also when there is no session).
+- Every other `/api/*` endpoint except `/api/health` requires the cookie and returns `401 unauthorized` without it, including unknown paths. The SPA redirects to the login page on 401 (remembering where the user was going) and shows a notice when a signed-in session ended.
+- The application fails to start if no password is configured in a non-development environment. Outside Development the password must also be at least 12 characters and not the placeholder from `.env.example`.
+- State-changing requests that a browser marks as cross-site (`Sec-Fetch-Site: cross-site` or `same-site`) are refused with `403 cross_site_request`; there is no CORS.
+- Rotating the configured password signs every existing session out (D15). A signed-out cookie that was copied earlier stays valid until it expires or the password is rotated.
 
 **S15. The app tells the client which features are available.**
 
-- `GET /api/me` returns the user id, `explanationLanguage`, and `features: { explanations: bool, speech: bool }`. A feature is `false` when its provider is configured as `Fake` in a non-development environment or is missing. The UI hides or disables the corresponding buttons.
-- `PUT /api/me/settings` accepts `explanationLanguage` (BCP-47 language tag, 2–10 characters, for example `en`, `uk`, `ru`, `de`).
+- `GET /api/me` returns the user id, `explanationLanguage`, and `features: { explanations: bool, speech: bool }`. A feature is `false` when its provider is configured as `Fake` in a non-development environment or is missing. The UI hides or disables the corresponding buttons. Until the providers exist (Slices 8 and 9) neither is configured, so both are `false`.
+- `PUT /api/me/settings` accepts `explanationLanguage` (BCP-47 language tag, 2–10 characters, for example `en`, `uk`, `ru`, `de`). The value is trimmed and stored lower-case (`pt-BR` → `pt-br`); an invalid tag is `400 invalid_explanation_language`. The response is the updated `GET /api/me` body.
+- The settings page offers English, Deutsch, Українська and Русский, and **Other…** for any other tag.
 
 ## 7. Important edge cases
 
@@ -292,7 +295,10 @@ Criteria are written so that another coding agent can implement them without inv
 | Speech | Same text with different spacing (`guten  Tag` vs `guten Tag`) | Same clip: whitespace is trimmed and collapsed before the cache key is computed. |
 | Speech | Same text with different casing (`IT` vs `it`) | Different clips: casing is significant because it can change pronunciation, especially of abbreviations. |
 | Speech | Provider not configured | `features.speech = false`; button hidden; direct API call returns 503. |
-| Auth | Password changed in configuration | Existing cookies remain valid until expiry; acceptable for a personal deployment. |
+| Auth | Password changed in configuration | Every existing cookie stops working (the session stamp no longer matches); sign in again with the new password. |
+| Auth | Cookie copied before the user signed out | Still valid until it expires or the password is rotated; documented limit of stateless cookies. |
+| Auth | Session expires while the app is open | The next API call answers 401; the SPA goes to the login page with a notice and returns to the page afterwards. |
+| Auth | Database not initialised (`--migrate` not run) | Login answers `503 not_initialized` with a message pointing at the migration step. |
 
 ## 8. Data that must be persisted
 
