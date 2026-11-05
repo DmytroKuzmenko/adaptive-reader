@@ -1,0 +1,51 @@
+<mat-toolbar class="bar">
+  <a mat-icon-button routerLink="/library" aria-label="Back to library"><mat-icon>arrow_back</mat-icon></a>
+  <span class="title">Settings</span>
+</mat-toolbar>
+
+@if (saving() || signingOut()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Working" />
+}
+
+<main class="content">
+  <form [formGroup]="form" (ngSubmit)="save()" class="section" novalidate>
+    <h2>Explanations</h2>
+    <p class="hint">The language explanations and translations are written in.</p>
+
+    <mat-form-field>
+      <mat-label>Explanation language</mat-label>
+      <select matNativeControl formControlName="choice">
+        @for (choice of choices; track choice.code) {
+          <option [value]="choice.code">{{ choice.label }} ({{ choice.code }})</option>
+        }
+        <option [value]="other">Other…</option>
+      </select>
+    </mat-form-field>
+
+    @if (isOther()) {
+      <mat-form-field>
+        <mat-label>Language code</mat-label>
+        <input matInput formControlName="custom" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="e.g. pl or pt-br" />
+        <mat-hint>A language tag of 2 to 10 characters.</mat-hint>
+        @if (form.controls.custom.hasError('languageTag')) {
+          <mat-error>Enter a language code such as pl, fr or pt-br.</mat-error>
+        }
+      </mat-form-field>
+    }
+
+    @if (error(); as message) {
+      <p class="problem" role="alert">{{ message }}</p>
+    }
+
+    <button mat-flat-button type="submit" [disabled]="saving()">Save</button>
+  </form>
+
+  <section class="section">
+    <h2>Account</h2>
+    <p class="hint">This device stays signed in for 30 days of activity.</p>
+    <button mat-stroked-button type="button" (click)="signOut()" [disabled]="signingOut()">
+      <mat-icon>logout</mat-icon>
+      Sign out
+    </button>
+  </section>
+</main>

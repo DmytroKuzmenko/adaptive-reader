@@ -1,6 +1,13 @@
 <mat-toolbar class="bar">
   <span class="title">Library</span>
   <a mat-flat-button routerLink="/library/add"><mat-icon>add</mat-icon>Add text</a>
+  <button mat-icon-button type="button" [matMenuTriggerFor]="accountMenu" aria-label="Account menu">
+    <mat-icon>account_circle</mat-icon>
+  </button>
+  <mat-menu #accountMenu="matMenu">
+    <a mat-menu-item routerLink="/settings"><mat-icon>settings</mat-icon>Settings</a>
+    <button mat-menu-item type="button" (click)="signOut()"><mat-icon>logout</mat-icon>Sign out</button>
+  </mat-menu>
 </mat-toolbar>
 
 @if (documents.isLoading()) {

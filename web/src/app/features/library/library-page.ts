@@ -8,10 +8,11 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { filter, switchMap } from 'rxjs';
 import { DocumentSummary } from '../../core/api/api-types';
 import { DocumentsApi } from '../../core/api/documents-api';
+import { AuthService } from '../../core/auth/auth.service';
 import { toAppError } from '../../core/errors/problem-details';
 import { ConfirmDeleteDialog } from './dialogs/confirm-delete-dialog';
 import { RenameDialog } from './dialogs/rename-dialog';
@@ -34,9 +35,16 @@ export class LibraryPage {
   private readonly api = inject(DocumentsApi);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
 
   protected readonly documents = rxResource({ stream: () => this.api.list() });
   protected readonly busy = signal(false);
+
+  protected signOut(): void {
+    const done = () => void this.router.navigate(['/login']);
+    this.auth.logout().subscribe({ next: done, error: done });
+  }
 
   protected errorMessage(): string {
     const failure = this.documents.error();

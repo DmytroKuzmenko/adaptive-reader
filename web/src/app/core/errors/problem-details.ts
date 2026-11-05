@@ -15,6 +15,12 @@ const FALLBACK: Record<string, string> = {
   section_not_found: 'This section was not found.',
   database_unavailable: 'The service is temporarily unavailable. Please try again.',
   duplicate_document: 'This text is already in your library.',
+  unauthorized: 'Your session has ended. Please sign in again.',
+  invalid_credentials: 'The password is not correct.',
+  too_many_requests: 'Too many attempts. Wait a minute and try again.',
+  invalid_explanation_language: 'Enter a language code such as en, de, uk or pt-br.',
+  not_initialized: 'The server is not set up yet. Run the migration step from the deployment guide.',
+  cross_site_request: 'The request was blocked because it came from another site.',
   network: 'Cannot reach the server. Check your connection and try again.',
 };
 

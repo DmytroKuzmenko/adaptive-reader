@@ -10,3 +10,5 @@ export type CreateDocumentRequest = components['schemas']['CreateDocumentRequest
 export type CreatedDocument = components['schemas']['CreatedDocumentResponse'];
 export type Progress = components['schemas']['ProgressResponse'];
 export type SaveProgressRequest = components['schemas']['SaveProgressRequest'];
+export type Me = components['schemas']['MeResponse'];
+export type Features = components['schemas']['FeaturesResponse'];
