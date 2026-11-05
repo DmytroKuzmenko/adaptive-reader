@@ -6,13 +6,21 @@ obj/
 .vs/
 TestResults/
 *.trx
-# Environment and secrets
+# Environment and secrets (only .env.example, which holds placeholders, is committed)
 .env
 .env.*
 !.env.example
+*.env
 appsettings.Local.json
 secrets.json
-# Node (frontend arrives in a later slice)
+*.pem
+*.key
+*.pfx
+*.p12
+data-protection-keys/
+backups/
+*.dump
+# Node
 node_modules/
 web/dist/
 web/.angular/

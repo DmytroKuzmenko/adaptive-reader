@@ -80,3 +80,14 @@ jobs:
 
       - name: Unit tests
         run: npm test -- --watch=false
+
+  # Builds the production image and exercises it through docker compose on a throwaway project (no push, no deploy).
+  container:
+    name: Container build and smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image and smoke test it
+        run: scripts/smoke-container.sh

@@ -1,5 +1,7 @@
-# Local development dependencies. The application itself runs on the host with `dotnet run`.
-# The credentials below are development defaults for a database that is only reachable from this machine.
+# Development: `docker compose up -d` starts PostgreSQL only; the application runs on the host with `dotnet run`.
+#   The credentials below are development defaults for a database that is only reachable from this machine.
+# Production: `docker compose --profile prod up -d` also starts the `app` container (the API plus the compiled Angular app).
+#   Create `.env` from `.env.example` first (docs/DEPLOYMENT.md); the development defaults must not be used there.
 services:
   postgres:
     image: postgres:17-alpine
@@ -13,11 +15,47 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
 
+  app:
+    profiles: [prod]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: adaptive-reader-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Must match the postgres service above. Letters and digits only in the password (see .env.example).
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-adaptive_reader};Username=${POSTGRES_USER:-adaptive_reader};Password=${POSTGRES_PASSWORD:-adaptive_reader_dev}"
+      # Empty when unset: the app then refuses to start (fail closed) instead of running unlocked.
+      Auth__Password: "${AUTH_PASSWORD:-}"
+      # Only the host's reverse proxy can reach the published port, and it arrives from this network.
+      ForwardedHeaders__KnownNetworks__0: "${APP_SUBNET:-172.30.0.0/24}"
+      DataProtection__KeysPath: /data/keys
+    volumes:
+      - app-keys:/data/keys
+    ports:
+      # Loopback only: publish it to the internet through an HTTPS reverse proxy, never directly.
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    networks: [backend]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+networks:
+  backend:
+    ipam:
+      config:
+        - subnet: ${APP_SUBNET:-172.30.0.0/24}
+
 volumes:
+  app-keys:
   postgres-data:

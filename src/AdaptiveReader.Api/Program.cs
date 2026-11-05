@@ -57,6 +57,15 @@ var app = builder.Build();
 
 var isDevelopmentLike = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing");
 
+// The compose file falls back to the development database password when .env does not set one. That is fine on a
+// laptop and must never reach production.
+if (!isDevelopmentLike
+    && app.Configuration.GetConnectionString("Default")?.Contains("Password=adaptive_reader_dev", StringComparison.OrdinalIgnoreCase) == true)
+{
+    throw new InvalidOperationException(
+        "The connection string uses the development database password. Set POSTGRES_PASSWORD in .env (see .env.example) before running in production.");
+}
+
 // `--migrate` (production): apply migrations, make sure the single user exists, then exit. It never starts the web
 // server, never imports sample documents, and does not need the password. Run it explicitly on first install and on
 // every update (docs/DEPLOYMENT.md); the application itself never migrates a production database.

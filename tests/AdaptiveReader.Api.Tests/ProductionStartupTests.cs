@@ -97,6 +97,17 @@ public class ProductionStartupTests
     }
 
     [Fact]
+    public void The_development_database_password_is_refused_in_production()
+    {
+        using var factory = Host("Production", TestHost.Password).WithWebHostBuilder(builder =>
+            builder.UseSetting("ConnectionStrings:Default", "Host=postgres;Database=adaptive_reader;Username=adaptive_reader;Password=adaptive_reader_dev"));
+
+        var exception = Record.Exception(() => factory.CreateClient());
+
+        Assert.Contains(Messages(exception), m => m.Contains("development database password", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void An_invalid_trusted_proxy_setting_stops_the_host()
     {
         using var factory = Host("Production", TestHost.Password).WithWebHostBuilder(builder =>
