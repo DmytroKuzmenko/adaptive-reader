@@ -6,14 +6,11 @@ public interface ICurrentUser
     Guid Id { get; }
 }
 
-/// <summary>Identifies the one user row created by the development seed.</summary>
+/// <summary>
+/// Identifies the one user row of the personal deployment. <c>--migrate</c> and the development seed create it;
+/// the login endpoint issues a cookie for it.
+/// </summary>
 public static class SeededUser
 {
     public static readonly Guid Id = new("00000000-0000-7000-8000-000000000001");
-}
-
-/// <summary>Returns the seeded user. Replaced by a cookie-backed implementation in the authentication slice.</summary>
-public sealed class SeededCurrentUser : ICurrentUser
-{
-    public Guid Id => SeededUser.Id;
 }

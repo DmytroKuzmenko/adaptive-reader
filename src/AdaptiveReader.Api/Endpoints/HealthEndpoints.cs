@@ -12,6 +12,7 @@ public static class HealthEndpoints
                 await db.Database.CanConnectAsync(ct)
                     ? Results.Ok(new HealthResponse("ok"))
                     : Problems.DatabaseUnavailable())
+            .AllowAnonymous()
             .WithName("GetHealth")
             .WithTags("Health")
             .Produces<HealthResponse>()

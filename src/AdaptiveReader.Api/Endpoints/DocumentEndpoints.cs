@@ -53,7 +53,10 @@ public static class DocumentEndpoints
 {
     public static IEndpointRouteBuilder MapDocumentEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/documents").WithTags("Documents");
+        var group = app.MapGroup("/api/documents")
+            .WithTags("Documents")
+            .RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         group.MapGet("/", ListDocuments)
             .WithName("ListDocuments")

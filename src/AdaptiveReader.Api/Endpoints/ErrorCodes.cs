@@ -18,6 +18,13 @@ public static class ErrorCodes
     public const string NoSentences = "no_sentences";
     public const string DuplicateDocument = "duplicate_document";
     public const string InvalidPosition = "invalid_position";
+    public const string InvalidExplanationLanguage = "invalid_explanation_language";
+    public const string Unauthorized = "unauthorized";
+    public const string InvalidCredentials = "invalid_credentials";
+    public const string TooManyRequests = "too_many_requests";
+    public const string Forbidden = "forbidden";
+    public const string CrossSiteRequest = "cross_site_request";
+    public const string NotInitialized = "not_initialized";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -35,7 +42,10 @@ public static class ErrorCodes
         problem.Extensions["code"] = problem.Status switch
         {
             400 => ValidationFailed,
+            401 => Unauthorized,
+            403 => Forbidden,
             404 => NotFound,
+            429 => TooManyRequests,
             >= 500 => InternalError,
             _ => RequestFailed,
         };
@@ -55,6 +65,25 @@ internal static class Problems
             title: "Database unavailable.",
             statusCode: StatusCodes.Status503ServiceUnavailable,
             extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.DatabaseUnavailable });
+
+    public static IResult Unauthorized(string title, string code) =>
+        Results.Problem(
+            title: title,
+            statusCode: StatusCodes.Status401Unauthorized,
+            extensions: new Dictionary<string, object?> { ["code"] = code });
+
+    public static IResult Forbidden(string title, string code) =>
+        Results.Problem(
+            title: title,
+            statusCode: StatusCodes.Status403Forbidden,
+            extensions: new Dictionary<string, object?> { ["code"] = code });
+
+    /// <summary>The database exists but the single user row is missing: <c>--migrate</c> has not been run.</summary>
+    public static IResult NotInitialized() =>
+        Results.Problem(
+            title: "The database has not been initialised. Run the --migrate step (see docs/DEPLOYMENT.md).",
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.NotInitialized });
 
     public static IResult BadRequest(string title, string code) =>
         Results.Problem(

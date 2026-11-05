@@ -1,8 +1,10 @@
+using System.Text.Json.Serialization;
+using AdaptiveReader.Api;
+using AdaptiveReader.Api.Auth;
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Persistence;
-using AdaptiveReader.Core.Users;
-using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -35,16 +37,6 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseNpgsql(connectionString);
 });
 
-// Fail closed: until real authentication exists (Slice 5), every request acts as the seeded user, so the
-// application must not start anywhere that could be reachable by someone else.
-if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
-{
-    throw new InvalidOperationException(
-        $"Refusing to start in the '{builder.Environment.EnvironmentName}' environment: authentication is not " +
-        "implemented yet, so all requests would share the seeded user (SeededCurrentUser). " +
-        "Run in Development, or wait for the authentication slice.");
-}
-
 // Numbers are JSON numbers only (no "12" strings); this also keeps the OpenAPI types plain `number`.
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
@@ -53,35 +45,121 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // rethrows the binding failure, which surfaces as a 500 even though the client is at fault.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 
-builder.Services.AddScoped<ICurrentUser, SeededCurrentUser>();
+// Cookie authentication with one shared password. Production requires Auth:Password and fails to start without it.
+builder.Services.AddAppAuthentication(builder.Configuration, builder.Environment);
+var forwardedHeadersEnabled = builder.Services.ConfigureForwardedHeaders(builder.Configuration);
+
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context => ErrorCodes.EnsureCode(context.ProblemDetails));
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+var isDevelopmentLike = app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing");
+
+// `--migrate` (production): apply migrations, make sure the single user exists, then exit. It never starts the web
+// server, never imports sample documents, and does not need the password. Run it explicitly on first install and on
+// every update (docs/DEPLOYMENT.md); the application itself never migrates a production database.
+if (args.Contains("--migrate"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("Migrate");
+    try
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        await UserInitializer.EnsureUserAsync(db, logger);
+        logger.LogInformation("The database is up to date.");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        logger.LogCritical(ex, "Migration failed. The database was not changed beyond what the failed migration left.");
+        return 1;
+    }
+}
+
+// Fail closed before anything else happens (including database work in Development): no usable password, no start.
+_ = app.Services.GetRequiredService<IOptions<AuthOptions>>().Value;
+
+// Forwarded headers first, so scheme and client IP are correct for everything below (cookies, rate limiting, logs).
+if (forwardedHeadersEnabled)
+{
+    app.UseForwardedHeaders();
+}
+
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseSecurityHeaders();
 
 // Migrations and the sample seed are applied automatically in Development and in the integration tests only.
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+if (isDevelopmentLike)
 {
     await using var scope = app.Services.CreateAsyncScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseStartup");
     await DevelopmentSeeder.MigrateAndSeedAsync(db, Path.Combine(AppContext.BaseDirectory, "samples"), logger);
 }
+else
+{
+    await WarnAboutPendingMigrationsAsync(app);
+    if (!forwardedHeadersEnabled)
+    {
+        app.Logger.LogWarning(
+            "ForwardedHeaders:KnownProxies/KnownNetworks are not configured, so X-Forwarded-* headers are ignored. " +
+            "Behind a reverse proxy every client then shares the proxy's address for login rate limiting. See docs/DEPLOYMENT.md.");
+    }
+}
+
+if (app.Environment.HasSpa())
+{
+    app.UseSpaStaticFiles();
+}
+
+app.UseCrossSiteRequestProtection();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
 // The integration tests compare the document with the committed snapshot web/openapi/v1.json (ARCHITECTURE section 7).
-if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
+if (isDevelopmentLike)
 {
-    app.MapOpenApi();
+    var openApi = app.MapOpenApi();
+    if (app.Environment.IsDevelopment())
+    {
+        openApi.AllowAnonymous(); // The API shape only, so it can be opened in a browser while developing.
+    }
 }
 
 app.MapHealthEndpoints();
+app.MapAuthEndpoints();
+app.MapMeEndpoints();
 app.MapDocumentEndpoints();
+app.MapSpaFallback();
 
 app.Run();
+return 0;
+
+static async Task WarnAboutPendingMigrationsAsync(WebApplication app)
+{
+    try
+    {
+        await using var scope = app.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pending = (await db.Database.GetPendingMigrationsAsync()).ToList();
+        if (pending.Count > 0)
+        {
+            app.Logger.LogWarning(
+                "{Count} database migration(s) are pending ({Migrations}). Run the --migrate step before using the application.",
+                pending.Count,
+                string.Join(", ", pending));
+        }
+    }
+    catch (Exception ex)
+    {
+        app.Logger.LogWarning(ex, "Could not check for pending migrations; is the database reachable?");
+    }
+}
 
 // Makes the entry point visible to WebApplicationFactory in the integration tests.
 public partial class Program;

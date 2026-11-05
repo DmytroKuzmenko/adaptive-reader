@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 namespace AdaptiveReader.Core.Persistence;
 
 /// <summary>
-/// Creates the seeded user and imports the sample texts when the database has no documents yet.
+/// Creates the user (see <see cref="UserInitializer"/>) and imports the sample texts when the database has no documents yet.
 /// Samples live in <c>samples/de</c> and <c>samples/en</c>; the language comes from the folder, the title from the text.
 /// </summary>
 public static class DevelopmentSeeder
@@ -27,17 +27,7 @@ public static class DevelopmentSeeder
         ILogger logger,
         CancellationToken ct = default)
     {
-        if (!await db.Users.AnyAsync(u => u.Id == SeededUser.Id, ct))
-        {
-            db.Users.Add(new User
-            {
-                Id = SeededUser.Id,
-                ExplanationLanguage = "en",
-                CreatedAt = DateTimeOffset.UtcNow,
-            });
-            await db.SaveChangesAsync(ct);
-            logger.LogInformation("Seeded the default user {UserId}", SeededUser.Id);
-        }
+        await UserInitializer.EnsureUserAsync(db, logger, ct);
 
         if (await db.Documents.AnyAsync(ct))
         {
