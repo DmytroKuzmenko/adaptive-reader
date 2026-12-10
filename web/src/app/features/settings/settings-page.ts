@@ -11,6 +11,7 @@ import { RouterLink } from '@angular/router';
 import { AccountApi } from '../../core/api/account-api';
 import { Session } from '../../core/auth/session';
 import { toAppError } from '../../core/errors/problem-details';
+import { AiUsagePanel } from './ai-usage';
 
 /** Languages offered for explanations. The API accepts any language tag; these are the ones that make sense here. */
 export const EXPLANATION_LANGUAGES: readonly { code: string; label: string }[] = [
@@ -23,6 +24,7 @@ export const EXPLANATION_LANGUAGES: readonly { code: string; label: string }[] =
 @Component({
   selector: 'app-settings-page',
   imports: [
+    AiUsagePanel,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,

@@ -255,7 +255,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 9 ☐ AI quality and cost: evaluations and LLM telemetry
+## Slice 9 ◐ AI quality and cost: evaluations and LLM telemetry
 
 **User-visible outcome.** The author can see what the AI costs and how often the cache saves a call (an *AI usage* section on the settings page), and the repository contains a reproducible evaluation report showing how well explanations work for German and English, per model. **This is the first portfolio checkpoint** (see "Portfolio readiness").
 
@@ -278,6 +278,14 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 **Tests.**
 - Unit: cost calculation and missing-price handling; each deterministic check on hand-written passing and failing outputs; report rendering from a fixed result set.
 - Integration: `ai-usage` aggregates seeded explanation rows correctly and only for the current user; cache hits are counted from requests, not rows.
+
+**Status (2026-12-10).** Everything is implemented and verified except the real-model report, which waits for the author's API key (D18); the slice stays ◐ until that report is committed. Notes:
+- Cost: `PricingOptions` (USD per million tokens, dated snapshot ids match their alias by prefix) with an empty price table in `appsettings.json`: prices are copied from the vendor when the model is chosen, never assumed. `GeneratedExplanation.EstimatedCostUsd`; cache hits are recorded per request in `ai_cache_hits`, because a stored row can be served many times. Migration `AddAiUsage`.
+- `GET /api/me/ai-usage` and the *AI usage* section on the settings page (month picker, per-model calls, cache hits, tokens, p50/p95 latency, cost or "no price", incomplete-total hint).
+- Telemetry (D16): `UseOpenTelemetry` around the chat client (GenAI spans without prompt text), an `explanation` span and `adaptive_reader.*` metrics from Core, ASP.NET Core and HttpClient instrumentation limited to `/api`, OTLP export only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; compose `observability` profile with Aspire Dashboard 13.6.2. Verified on the compose stack: traces and metrics arrived in the dashboard, and the settings page showed 1 call, 2 cache hits, and the estimated cost after three requests.
+- Evaluations (D17): `evals/AdaptiveReader.Evals` with 44 synthetic cases (26 de, 18 en), five deterministic checks, a `judge-v1` rubric, and a Markdown report; `tests/AdaptiveReader.Evals.Tests`. CI runs the harness tests and a full run against the fake; `evals.yml` is the manual real-model workflow with the `OPENAI_API_KEY` secret. A test caught a headword-normalisation bug (article removed before the placeholder) before any real run.
+- Tests: Core 219, Api 156, Evals 16, web 102.
+- Open: the real-model report and the choice of model need the key; the README's short checkpoint version (*AI engineering at a glance*) is in place.
 
 **Acceptance criteria.** S16 for explanations. One committed report for the configured paid model (with the author's API key), with a short reading of the results in `evals/README.md`; a second paid model may be compared in the same format (D15). `dotnet test` and CI never call a real provider.
 

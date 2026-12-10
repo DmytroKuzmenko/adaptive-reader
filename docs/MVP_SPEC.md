@@ -350,6 +350,7 @@ Field-level detail lives in [ARCHITECTURE.md](ARCHITECTURE.md#domain-model). Thi
 | VocabularyItem | yes | language, headword, normalised headword, status, timestamps |
 | WordEncounter | via item | sentence, section, and document references (all nullable, cleared when the document is deleted), surface form, sentence text snapshot, document title snapshot, note, created at |
 | GeneratedExplanation | yes | cache key, sentence reference (required; deleted with the sentence), kind, selected text, context text, result JSON, provider, model, prompt version, token usage, estimated cost, latency, created at |
+| AiCacheHit | yes | feature, model, time of a request answered from storage (S16) |
 | AudioClip | shared cache | cache key, language, text, provider, voice, content type, audio bytes, created at |
 
 Nothing about the user's password is stored in the database.

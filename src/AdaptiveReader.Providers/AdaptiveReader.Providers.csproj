@@ -2,6 +2,7 @@
 
   <!-- The only project that may reference vendor AI and speech SDKs (DECISIONS D8, D15). -->
   <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
   </ItemGroup>
 

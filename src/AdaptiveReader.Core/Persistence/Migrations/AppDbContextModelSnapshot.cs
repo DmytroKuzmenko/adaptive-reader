@@ -39,6 +39,10 @@ namespace AdaptiveReader.Core.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("EstimatedCostUsd")
+                        .HasPrecision(12, 6)
+                        .HasColumnType("numeric(12,6)");
+
                     b.Property<string>("ExplanationLanguage")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -234,6 +238,34 @@ namespace AdaptiveReader.Core.Persistence.Migrations
                     b.ToTable("reading_progress", (string)null);
                 });
 
+            modelBuilder.Entity("AdaptiveReader.Core.Usage.AiCacheHit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Feature")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<DateTimeOffset>("OccurredAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "OccurredAt");
+
+                    b.ToTable("ai_cache_hits", (string)null);
+                });
+
             modelBuilder.Entity("AdaptiveReader.Core.Users.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -418,6 +450,15 @@ namespace AdaptiveReader.Core.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("AdaptiveReader.Core.Users.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("AdaptiveReader.Core.Usage.AiCacheHit", b =>
+                {
                     b.HasOne("AdaptiveReader.Core.Users.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

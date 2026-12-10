@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/ai-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetAiUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -216,6 +232,31 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AiUsageItemResponse: {
+            feature: string;
+            model: string;
+            /** Format: int32 */
+            providerCalls: number;
+            /** Format: int32 */
+            cacheHits: number;
+            /** Format: int64 */
+            inputTokens: number;
+            /** Format: int64 */
+            outputTokens: number;
+            /** Format: double */
+            estimatedCostUsd: null | number;
+            /** Format: int32 */
+            latencyP50Ms: null | number;
+            /** Format: int32 */
+            latencyP95Ms: null | number;
+        };
+        AiUsageResponse: {
+            month: string;
+            items: components["schemas"]["AiUsageItemResponse"][];
+            /** Format: double */
+            estimatedCostUsd: number;
+            costComplete: boolean;
+        };
         CreatedDocumentResponse: {
             /** Format: uuid */
             id: string;
@@ -433,6 +474,37 @@ export interface operations {
             };
             /** @description Service Unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetAiUsage: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUsageResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

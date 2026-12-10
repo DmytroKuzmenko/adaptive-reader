@@ -232,6 +232,28 @@ public class ExplanationProviderTests
         Assert.Equal("https://proxy.example.test/v1/chat/completions", Assert.Single(handler.Requests).Uri.ToString());
     }
 
+    [Fact]
+    public async Task Model_calls_emit_genai_spans_without_prompt_text()
+    {
+        var spans = new List<System.Diagnostics.Activity>();
+        using var listener = new System.Diagnostics.ActivityListener
+        {
+            ShouldListenTo = source => source.Name == OpenAIChatClientFactory.TelemetrySourceName,
+            Sample = (ref System.Diagnostics.ActivityCreationOptions<System.Diagnostics.ActivityContext> _) => System.Diagnostics.ActivitySamplingResult.AllDataAndRecorded,
+            ActivityStopped = activity => { lock (spans) { spans.Add(activity); } },
+        };
+        System.Diagnostics.ActivitySource.AddActivityListener(listener);
+        var chat = OpenAIChatClientFactory.Create(Options(), new HttpClient(new StubHandler(_ => Sse(Fixture("openai-explanation-stream.txt")))));
+
+        await RunAsync(chat);
+
+        var span = Assert.Single(spans);
+        Assert.Equal("chat", span.GetTagItem("gen_ai.operation.name"));
+        Assert.Equal("gpt-fixture-2026", span.GetTagItem("gen_ai.request.model"));
+        Assert.Equal(214, Convert.ToInt32(span.GetTagItem("gen_ai.usage.input_tokens"), System.Globalization.CultureInfo.InvariantCulture));
+        Assert.DoesNotContain(span.Tags, t => t.Value?.Contains("Er ging nach Hause", StringComparison.Ordinal) == true);
+    }
+
     private sealed record CapturedRequest(Uri Uri, string? Authorization, string Body);
 
     private sealed class StubHandler(Func<int, HttpResponseMessage> respond) : HttpMessageHandler

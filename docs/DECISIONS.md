@@ -166,7 +166,7 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 
 **Alternatives.** Logs only (cannot show a request with its provider attempts as one trace). A hosted LLM-observability product (external account and data leaving the server for a single-user app).
 
-**Consequences.** Without an OTLP endpoint the production deployment is unchanged. The `ai-usage` endpoint (S16) reads the database, not telemetry, so cost reporting works without any collector.
+**Consequences.** As built (Slice 9): model calls are wrapped with `Microsoft.Extensions.AI`'s `UseOpenTelemetry` (source `AdaptiveReader.AI.Chat`, prompt and output text not recorded); the service adds an `explanation` span and `adaptive_reader.*` metrics from `System.Diagnostics` in Core (source `AdaptiveReader.AI`); request tracing is limited to `/api`. Without an OTLP endpoint the production deployment is unchanged. The `ai-usage` endpoint (S16) reads the database, not telemetry, so cost reporting works without any collector.
 
 ## D17. Offline evaluation harness in .NET, committed reports
 

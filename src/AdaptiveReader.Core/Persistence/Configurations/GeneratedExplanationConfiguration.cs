@@ -27,6 +27,7 @@ public sealed class GeneratedExplanationConfiguration : IEntityTypeConfiguration
         builder.Property(e => e.Model).IsRequired().HasMaxLength(100);
         builder.Property(e => e.PromptVersion).IsRequired().HasMaxLength(20);
         builder.Property(e => e.CreatedAt).IsRequired();
+        builder.Property(e => e.EstimatedCostUsd).HasPrecision(12, 6);
 
         builder.HasOne<User>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade);
         // Sentence-local: deleting the document (and so its sentences) deletes its explanations (MVP_SPEC S5).

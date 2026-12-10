@@ -11,6 +11,9 @@ namespace AdaptiveReader.Providers.Explanations;
 public static class OpenAIChatClientFactory
 {
     /// <param name="httpClient">Only for tests: a client with a stub handler.</param>
+    /// <summary>The ActivitySource and Meter name of the model-call telemetry.</summary>
+    public const string TelemetrySourceName = "AdaptiveReader.AI.Chat";
+
     public static IChatClient Create(ExplanationOptions options, HttpClient? httpClient = null)
     {
         var clientOptions = new OpenAIClientOptions
@@ -33,6 +36,12 @@ public static class OpenAIChatClientFactory
 
         var key = options.ApiKey ?? throw new InvalidOperationException("Providers:Explanation:ApiKey is required.");
         var model = options.Model ?? throw new InvalidOperationException("Providers:Explanation:Model is required.");
-        return new ChatClient(model, new ApiKeyCredential(key), clientOptions).AsIChatClient();
+        // GenAI semantic-convention spans and metrics for every model call (D16). Prompt and output text are not
+        // recorded (EnableSensitiveData stays false).
+        return new ChatClient(model, new ApiKeyCredential(key), clientOptions)
+            .AsIChatClient()
+            .AsBuilder()
+            .UseOpenTelemetry(sourceName: TelemetrySourceName)
+            .Build();
     }
 }

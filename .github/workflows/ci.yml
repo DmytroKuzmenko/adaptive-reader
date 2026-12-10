@@ -38,6 +38,13 @@ jobs:
       - name: Integration tests
         run: dotnet test tests/AdaptiveReader.Api.Tests --configuration Release --no-build --logger "trx;LogFileName=api-tests.trx"
 
+      - name: Evaluation harness tests
+        run: dotnet test tests/AdaptiveReader.Evals.Tests --configuration Release --no-build --logger "trx;LogFileName=evals-tests.trx"
+
+      # Proves the evaluation pipeline end to end without a model or a key (DECISIONS D17). Real-model runs: evals.yml.
+      - name: Evaluation run against the fake provider
+        run: dotnet run --project evals/AdaptiveReader.Evals --configuration Release --no-build -- --provider fake --out "$RUNNER_TEMP/fake-eval.md"
+
       - name: Show OpenAPI snapshot diff
         if: failure()
         run: diff -u web/openapi/v1.json web/openapi/v1.actual.json || true

@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Offline evaluation of explanation quality (DECISIONS D17). Not part of `dotnet test`; see evals/README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Reads the price table from the application's appsettings.json (DECISIONS D16). -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\AdaptiveReader.Core\AdaptiveReader.Core.csproj" />
+    <ProjectReference Include="..\..\src\AdaptiveReader.Providers\AdaptiveReader.Providers.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="AdaptiveReader.Evals.Tests" />
+  </ItemGroup>
+
+</Project>

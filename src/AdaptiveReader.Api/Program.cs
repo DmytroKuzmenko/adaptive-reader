@@ -3,6 +3,7 @@ using AdaptiveReader.Api.Auth;
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Explanations;
 using AdaptiveReader.Core.Persistence;
+using AdaptiveReader.Core.Usage;
 using AdaptiveReader.Core.Users;
 using AdaptiveReader.Core.Vocabulary;
 using AdaptiveReader.Providers.Explanations;
@@ -13,6 +14,10 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using OpenTelemetry;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -125,6 +130,26 @@ else
 }
 
 builder.Services.AddScoped<ExplanationService>();
+builder.Services.AddSingleton(builder.Configuration.GetSection(PricingOptions.SectionName).Get<PricingOptions>() ?? new PricingOptions());
+
+// --- Telemetry (DECISIONS D16) -------------------------------------------------------------------------------------
+// Traces and metrics are always collected in-process; they leave the process only when an OTLP endpoint is configured
+// (OTEL_EXPORTER_OTLP_ENDPOINT), for example the trace viewer of the `observability` compose profile.
+var telemetry = builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource.AddService("adaptive-reader"))
+    .WithTracing(tracing => tracing
+        // API requests only: the SPA's static files would bury the interesting traces.
+        .AddAspNetCoreInstrumentation(options => options.Filter = context => context.Request.Path.StartsWithSegments("/api"))
+        .AddHttpClientInstrumentation()
+        .AddSource(AiTelemetry.Name, OpenAIChatClientFactory.TelemetrySourceName))
+    .WithMetrics(metrics => metrics
+        .AddAspNetCoreInstrumentation()
+        .AddHttpClientInstrumentation()
+        .AddMeter(AiTelemetry.Name, OpenAIChatClientFactory.TelemetrySourceName));
+if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+{
+    telemetry.UseOtlpExporter();
+}
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -218,6 +243,7 @@ app.MapMeEndpoints();
 app.MapDocumentEndpoints();
 app.MapVocabularyEndpoints();
 app.MapExplanationEndpoints();
+app.MapUsageEndpoints();
 
 if (hostsSpa)
 {

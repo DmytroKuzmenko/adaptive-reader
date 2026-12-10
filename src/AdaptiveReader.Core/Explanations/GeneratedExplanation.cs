@@ -41,5 +41,8 @@ public sealed class GeneratedExplanation
 
     public int LatencyMs { get; set; }
 
+    /// <summary>From <c>Providers:Pricing</c> at write time; null when the model has no configured price (D16).</summary>
+    public decimal? EstimatedCostUsd { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 }

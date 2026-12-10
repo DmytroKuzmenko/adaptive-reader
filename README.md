@@ -120,6 +120,20 @@ Migrations live in `src/AdaptiveReader.Core/Persistence/Migrations`. To add one 
 dotnet ef migrations add <Name> --project src/AdaptiveReader.Core --startup-project src/AdaptiveReader.Api --output-dir Persistence/Migrations
 ```
 
+## AI engineering at a glance
+
+| Concern | How it is handled | Where |
+|---|---|---|
+| Provider boundary | Domain interface in Core; one adapter over `Microsoft.Extensions.AI` `IChatClient`; a fake for tests | [ARCHITECTURE §6](docs/ARCHITECTURE.md), D8, D15 |
+| Structured output | Strict JSON schema, validation, invalid output retried once | `ExplanationPrompts`, `ExplanationContentParser` |
+| Streaming | Server-Sent Events with complete fields only, `reset` when the second attempt starts | MVP_SPEC S12 |
+| Resilience | At most two attempts around the whole streamed operation, per-attempt timeout, SDK retries off (tested) | `ChatClientExplanationProvider` |
+| AI output as data | Stored with provider, model, prompt version, tokens, latency, cost; never copied into vocabulary without the user | ARCHITECTURE §5, D7 |
+| Caching | Sentence-local cache key including the prompt version; cache hits counted per request | `ExplanationCacheKey`, S16 |
+| Cost | Estimated per call from a configured price table; monthly usage in the app | `PricingOptions`, *Settings → AI usage* |
+| Observability | OpenTelemetry: GenAI semantic-convention spans for model calls, own spans and metrics, OTLP export on demand | D16 |
+| Quality | Offline evaluation: 44 synthetic German/English cases, deterministic checks plus an LLM judge, Markdown reports | [evals/](evals/README.md), D17 |
+
 ## Explanations (AI)
 
 *Explain* in the reader sends the selected word, phrase, or sentence with its neighbouring sentences to a language model and streams a structured answer back (headword, part of speech, meaning here, translation, a simple paraphrase, a grammar note), written in the explanation language from *Settings*. Results are stored with provider, model, and prompt version, and the same selection in the same sentence is answered from the database the next time. See [MVP_SPEC S12](docs/MVP_SPEC.md) and [ARCHITECTURE §6.1](docs/ARCHITECTURE.md).
@@ -140,6 +154,17 @@ dotnet user-secrets set Providers:Explanation:ApiKey <key> --project src/Adaptiv
 ```
 
 In Docker the same settings are the `EXPLANATION_*` variables in `.env` (see `.env.example`).
+
+Cost estimates need the model's prices in `Providers:Pricing:Models` (USD per million input and output tokens, from the vendor's price page); without them usage shows "no price".
+
+### Traces and metrics
+
+```bash
+docker compose --profile observability up -d dashboard
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet run --project src/AdaptiveReader.Api
+```
+
+Open `http://localhost:18888`: API requests, the `explanation` span (cache hit, tokens, cost), the model call with GenAI attributes (no prompt text), and the `adaptive_reader.*` metrics. Without the variable nothing is exported.
 
 ## Deploy
 
@@ -168,6 +193,9 @@ dotnet test tests/AdaptiveReader.Api.Tests
 
 # Everything
 dotnet test AdaptiveReader.sln
+
+# Evaluation harness (no model needed; see evals/README.md for real-model runs)
+dotnet test tests/AdaptiveReader.Evals.Tests
 ```
 
 CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on pull requests and on pushes to `main`.
@@ -178,7 +206,8 @@ CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on
 src/AdaptiveReader.Api        host, endpoints, cookie auth, DI, OpenAPI, SPA hosting in the image
 src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
 src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenAI); TTS adapter arrives in Slice 11
-tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration)
+tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration), Evals.Tests
+evals/                        offline evaluation of explanation quality: harness, dataset, reports
 web/                          Angular app
 samples/                      synthetic sample texts used by the development seed
 docs/                         product and architecture documentation

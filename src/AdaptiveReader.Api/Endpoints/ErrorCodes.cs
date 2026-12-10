@@ -37,6 +37,7 @@ public static class ErrorCodes
     public const string SelectionNotInSentence = "selection_not_in_sentence";
     public const string SentenceTextMismatch = "sentence_text_mismatch";
     public const string ExplanationUnavailable = "explanation_unavailable";
+    public const string InvalidMonth = "invalid_month";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
