@@ -220,15 +220,16 @@ public class ExplanationProviderTests
     }
 
     [Fact]
-    public async Task Ollama_uses_the_local_openai_compatible_endpoint_without_a_key()
+    public async Task A_configured_base_url_replaces_the_openai_endpoint()
     {
         var handler = new StubHandler(_ => Sse(Fixture("openai-explanation-stream.txt")));
-        var chat = OpenAIChatClientFactory.Create(new ExplanationOptions { Type = "Ollama", Model = "qwen2.5:3b" }, new HttpClient(handler));
+        var options = Options();
+        options.BaseUrl = "https://proxy.example.test/v1";
+        var chat = OpenAIChatClientFactory.Create(options, new HttpClient(handler));
 
-        var items = await RunAsync(chat, new ExplanationOptions { Type = "Ollama", Model = "qwen2.5:3b" });
+        await RunAsync(chat);
 
-        Assert.Equal("http://localhost:11434/v1/chat/completions", Assert.Single(handler.Requests).Uri.ToString());
-        Assert.Equal("ollama", Assert.IsType<ExplanationStreamItem.Completed>(items[^1]).Result.Provider);
+        Assert.Equal("https://proxy.example.test/v1/chat/completions", Assert.Single(handler.Requests).Uri.ToString());
     }
 
     private sealed record CapturedRequest(Uri Uri, string? Authorization, string Body);

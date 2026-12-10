@@ -5,15 +5,15 @@ public sealed class ExplanationOptions
 {
     public const string SectionName = "Providers:Explanation";
 
-    /// <summary><c>Fake</c>, <c>OpenAI</c>, or <c>Ollama</c> (OpenAI-compatible endpoint of a local Ollama).</summary>
+    /// <summary><c>Fake</c> (development and tests) or <c>OpenAI</c> (a paid model; DECISIONS D18).</summary>
     public string Type { get; set; } = "Fake";
 
-    /// <summary>Required for OpenAI; ignored by Ollama.</summary>
+    /// <summary>Required for OpenAI. A secret: user secrets or an environment variable, never a committed file.</summary>
     public string? ApiKey { get; set; }
 
     public string? Model { get; set; }
 
-    /// <summary>Optional for OpenAI; defaults to <c>http://localhost:11434/v1</c> for Ollama.</summary>
+    /// <summary>Optional: another OpenAI-compatible endpoint (for example a regional or proxy URL). Default: OpenAI.</summary>
     public string? BaseUrl { get; set; }
 
     /// <summary>Per attempt; at most two attempts (MVP_SPEC S12).</summary>

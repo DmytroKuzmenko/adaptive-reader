@@ -54,19 +54,6 @@ services:
       migrate:
         condition: service_completed_successfully
 
-  # Optional local model for explanations without an API key (DECISIONS D15). Start it, pull a model once, and set
-  # Providers:Explanation:Type=Ollama (README, "Explanations"). The API on the host reaches it at localhost:11434;
-  # the `app` container would use http://ollama:11434/v1.
-  ollama:
-    profiles: [ollama]
-    image: ollama/ollama:0.40.17
-    restart: unless-stopped
-    ports:
-      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
-    volumes:
-      - ollama-models:/root/.ollama
-
 volumes:
   postgres-data:
   app-keys:
-  ollama-models:

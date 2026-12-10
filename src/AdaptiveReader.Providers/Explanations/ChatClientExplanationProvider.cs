@@ -10,8 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace AdaptiveReader.Providers.Explanations;
 
 /// <summary>
-/// The real explanation provider over <see cref="IChatClient"/> (DECISIONS D15): OpenAI in production, the
-/// OpenAI-compatible endpoint of a local Ollama in development. It owns the resilience policy of MVP_SPEC S12:
+/// The real explanation provider over <see cref="IChatClient"/> (DECISIONS D15, D18): a paid OpenAI model. It owns the resilience policy of MVP_SPEC S12:
 /// at most two attempts of the whole operation (request, streamed response, structured-output validation), each with
 /// its own timeout; a second attempt only after a transient failure or invalid output.
 /// </summary>

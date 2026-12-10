@@ -7,15 +7,12 @@ using OpenAI.Chat;
 
 namespace AdaptiveReader.Providers.Explanations;
 
-/// <summary>Builds the <see cref="IChatClient"/> for the configured backend. Ollama is reached through its OpenAI-compatible API.</summary>
+/// <summary>Builds the OpenAI <see cref="IChatClient"/> for the explanation adapter.</summary>
 public static class OpenAIChatClientFactory
 {
-    public const string DefaultOllamaUrl = "http://localhost:11434/v1";
-
     /// <param name="httpClient">Only for tests: a client with a stub handler.</param>
     public static IChatClient Create(ExplanationOptions options, HttpClient? httpClient = null)
     {
-        var isOllama = string.Equals(options.Type, "Ollama", StringComparison.OrdinalIgnoreCase);
         var clientOptions = new OpenAIClientOptions
         {
             // Retries belong to ChatClientExplanationProvider alone, so retry loops cannot multiply calls (S12).
@@ -24,10 +21,9 @@ public static class OpenAIChatClientFactory
             NetworkTimeout = TimeSpan.FromSeconds(options.TimeoutSeconds + 10),
         };
 
-        var baseUrl = options.BaseUrl ?? (isOllama ? DefaultOllamaUrl : null);
-        if (!string.IsNullOrWhiteSpace(baseUrl))
+        if (!string.IsNullOrWhiteSpace(options.BaseUrl))
         {
-            clientOptions.Endpoint = new Uri(baseUrl);
+            clientOptions.Endpoint = new Uri(options.BaseUrl);
         }
 
         if (httpClient is not null)
@@ -35,8 +31,7 @@ public static class OpenAIChatClientFactory
             clientOptions.Transport = new HttpClientPipelineTransport(httpClient);
         }
 
-        // Ollama ignores the key, but the client requires one.
-        var key = isOllama ? "ollama" : options.ApiKey ?? throw new InvalidOperationException("Providers:Explanation:ApiKey is required.");
+        var key = options.ApiKey ?? throw new InvalidOperationException("Providers:Explanation:ApiKey is required.");
         var model = options.Model ?? throw new InvalidOperationException("Providers:Explanation:Model is required.");
         return new ChatClient(model, new ApiKeyCredential(key), clientOptions).AsIChatClient();
     }

@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace AdaptiveReader.Core.Explanations;
 
 /// <summary>
-/// Deterministic stand-in for development without a key and for every test (ARCHITECTURE §6.1). It echoes the
+/// Deterministic stand-in for development without an API key and for every test (ARCHITECTURE §6.1). It echoes the
 /// input and streams its JSON in small chunks, so the streaming UI can be exercised.
 /// </summary>
 public sealed class FakeExplanationProvider : IExplanationProvider

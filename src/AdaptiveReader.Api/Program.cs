@@ -234,9 +234,9 @@ app.Run();
 
 static string? ValidateExplanationOptions(ExplanationOptions options)
 {
-    if (options.Type is not ("Fake" or "OpenAI" or "Ollama"))
+    if (options.Type is not ("Fake" or "OpenAI"))
     {
-        return "Type must be Fake, OpenAI, or Ollama.";
+        return "Type must be Fake or OpenAI.";
     }
 
     if (options.TimeoutSeconds is < 1 or > 120)

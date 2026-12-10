@@ -46,7 +46,7 @@ Adaptation to CEFR level, review scheduling, speech recognition, and search over
 - Angular / TypeScript
 - Docker Compose for local dependencies and deployment
 - xUnit, Testcontainers for integration tests
-- `Microsoft.Extensions.AI` for contextual explanations (OpenAI in production, Ollama for key-less local development) and OpenAI text-to-speech for pronunciation, both behind domain interfaces with fakes for tests
+- `Microsoft.Extensions.AI` for contextual explanations (a paid OpenAI model; a fake provider without a key) and OpenAI text-to-speech for pronunciation, both behind domain interfaces with fakes for tests
 - OpenTelemetry for provider calls and an offline evaluation harness with committed reports (planned, Slice 9)
 
 The architecture is a modular monolith. Technologies are added when a requirement justifies them, not for their own sake; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
@@ -128,20 +128,10 @@ The provider is chosen in `Providers:Explanation`:
 
 | `Type` | Use | Settings |
 |---|---|---|
-| `Fake` (default) | development and tests, no model | none; answers are canned `[fake] …` text |
-| `Ollama` | a real model locally, no API key | `Model`, optionally `BaseUrl` (default `http://localhost:11434/v1`) |
-| `OpenAI` | production | `ApiKey` (secret), `Model` |
+| `Fake` (default) | development and tests, no API key | none; answers are canned `[fake] …` text |
+| `OpenAI` | real explanations with a paid model | `ApiKey` (secret), `Model`, optionally `BaseUrl` for another OpenAI-compatible endpoint |
 
-Local model with Ollama (the image needs about 8 GB of disk, a 3B model about 2 GB more):
-
-```bash
-docker compose --profile ollama up -d ollama
-docker compose exec ollama ollama pull qwen2.5:3b
-dotnet user-secrets set Providers:Explanation:Type Ollama --project src/AdaptiveReader.Api
-dotnet user-secrets set Providers:Explanation:Model qwen2.5:3b --project src/AdaptiveReader.Api
-```
-
-A 3B model on a CPU answers in roughly 10–20 seconds and follows the instructions only partly (on the verification run it wrote the German paraphrase in Russian); it is good for working on the feature, not for judging quality. OpenAI:
+Without a key the app works fully, but explanations are the fake ones. To use a paid model:
 
 ```bash
 dotnet user-secrets set Providers:Explanation:Type OpenAI --project src/AdaptiveReader.Api
@@ -187,7 +177,7 @@ CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on
 ```text
 src/AdaptiveReader.Api        host, endpoints, cookie auth, DI, OpenAPI, SPA hosting in the image
 src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
-src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenAI / Ollama); TTS adapter arrives in Slice 11
+src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenAI); TTS adapter arrives in Slice 11
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration)
 web/                          Angular app
 samples/                      synthetic sample texts used by the development seed
