@@ -1,32 +1,49 @@
+using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace AdaptiveReader.Api.Tests;
 
 /// <summary>
-/// Until authentication exists (Slice 5) the host must refuse to start outside Development and Testing,
-/// otherwise every request would silently act as the seeded user. These tests need no database or Docker:
-/// the guard throws before the database is touched.
+/// Production configuration checks that need no database: startup fails without a password (MVP_SPEC S14), and a
+/// started host rejects anonymous API calls. Production never migrates at startup, so the unreachable connection
+/// string is not touched.
 /// </summary>
 public class ProductionStartupTests
 {
+    private const string UnusedDatabase = "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused";
+
     [Theory]
     [InlineData("Production")]
     [InlineData("Staging")]
-    public void Host_refuses_to_start_outside_development_and_testing(string environment)
+    public void Host_refuses_to_start_without_a_password(string environment)
     {
         using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
-            builder.UseSetting("ConnectionStrings:Default", "Host=127.0.0.1;Port=1;Database=unused;Username=unused;Password=unused");
+            builder.UseSetting("ConnectionStrings:Default", UnusedDatabase);
         });
 
         var exception = Record.Exception(() => factory.CreateClient());
 
         Assert.NotNull(exception);
-        var messages = Messages(exception).ToList();
-        Assert.Contains(messages, m => m.Contains("SeededCurrentUser", StringComparison.Ordinal));
-        Assert.Contains(messages, m => m.Contains($"'{environment}'", StringComparison.Ordinal));
+        Assert.Contains(Messages(exception), m => m.Contains("Auth:Password", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Host_with_a_password_starts_and_requires_authentication()
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:Default", UnusedDatabase);
+            builder.UseSetting("Auth:Password", "production-password");
+        });
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync("/api/documents");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
     private static IEnumerable<string> Messages(Exception? exception)

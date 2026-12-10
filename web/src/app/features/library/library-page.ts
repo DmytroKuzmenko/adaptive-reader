@@ -8,10 +8,12 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { filter, switchMap } from 'rxjs';
 import { DocumentSummary } from '../../core/api/api-types';
+import { AccountApi } from '../../core/api/account-api';
 import { DocumentsApi } from '../../core/api/documents-api';
+import { Session } from '../../core/auth/session';
 import { toAppError } from '../../core/errors/problem-details';
 import { ConfirmDeleteDialog } from './dialogs/confirm-delete-dialog';
 import { RenameDialog } from './dialogs/rename-dialog';
@@ -34,6 +36,9 @@ export class LibraryPage {
   private readonly api = inject(DocumentsApi);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly account = inject(AccountApi);
+  private readonly session = inject(Session);
+  private readonly router = inject(Router);
 
   protected readonly documents = rxResource({ stream: () => this.api.list() });
   protected readonly busy = signal(false);
@@ -78,6 +83,16 @@ export class LibraryPage {
           if (error.status === 404) this.documents.reload();
         },
       });
+  }
+
+  protected logout(): void {
+    this.account.logout().subscribe({
+      next: () => {
+        this.session.clear();
+        void this.router.navigate(['/login']);
+      },
+      error: (failure: unknown) => this.notify(toAppError(failure).message),
+    });
   }
 
   private notify(message: string): void {

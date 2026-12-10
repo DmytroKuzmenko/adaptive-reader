@@ -1,7 +1,14 @@
+using System.Threading.RateLimiting;
+using AdaptiveReader.Api.Auth;
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Persistence;
 using AdaptiveReader.Core.Users;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -35,16 +42,6 @@ builder.Services.AddDbContext<AppDbContext>((services, options) =>
     options.UseNpgsql(connectionString);
 });
 
-// Fail closed: until real authentication exists (Slice 5), every request acts as the seeded user, so the
-// application must not start anywhere that could be reachable by someone else.
-if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
-{
-    throw new InvalidOperationException(
-        $"Refusing to start in the '{builder.Environment.EnvironmentName}' environment: authentication is not " +
-        "implemented yet, so all requests would share the seeded user (SeededCurrentUser). " +
-        "Run in Development, or wait for the authentication slice.");
-}
-
 // Numbers are JSON numbers only (no "12" strings); this also keeps the OpenAPI types plain `number`.
 builder.Services.ConfigureHttpJsonOptions(options =>
     options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
@@ -53,13 +50,106 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 // rethrows the binding failure, which surfaces as a 500 even though the client is at fault.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
 
-builder.Services.AddScoped<ICurrentUser, SeededCurrentUser>();
+// --- Authentication (MVP_SPEC S14, DECISIONS D6) ---------------------------------------------------------------
+
+builder.Services.AddOptions<AuthOptions>()
+    .Bind(builder.Configuration.GetSection(AuthOptions.SectionName))
+    .Validate(
+        o => !string.IsNullOrWhiteSpace(o.Password),
+        "Auth:Password is not configured. Set it with `dotnet user-secrets set Auth:Password <value>` or the " +
+        "Auth__Password environment variable (see README).")
+    .Validate(o => o.LoginPermitLimit >= 1, "Auth:LoginPermitLimit must be at least 1.")
+    .ValidateOnStart();
+
+var keysDirectory = builder.Configuration[$"{AuthOptions.SectionName}:{nameof(AuthOptions.KeysDirectory)}"];
+if (!string.IsNullOrWhiteSpace(keysDirectory))
+{
+    // Keeps cookies valid across container restarts; the directory is a mounted volume in the container.
+    builder.Services.AddDataProtection()
+        .SetApplicationName("AdaptiveReader")
+        .PersistKeysToFileSystem(new DirectoryInfo(keysDirectory));
+}
+
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "adaptive_reader_auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        // Development serves plain http on localhost; everywhere else TLS is terminated by the proxy and the
+        // forwarded scheme is https, so the cookie is always Secure in production.
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
+        options.ExpireTimeSpan = TimeSpan.FromDays(30);
+        options.SlidingExpiration = true;
+        // An API never redirects to a login page: the SPA reacts to 401.
+        options.Events.OnRedirectToLogin = context =>
+            WriteProblemAsync(context.HttpContext, StatusCodes.Status401Unauthorized, "Authentication required.", ErrorCodes.Unauthenticated);
+        options.Events.OnRedirectToAccessDenied = context =>
+            WriteProblemAsync(context.HttpContext, StatusCodes.Status403Forbidden, "Access denied.", ErrorCodes.RequestFailed);
+    });
+
+// Fail closed: every endpoint requires a signed-in user unless it explicitly allows anonymous access.
+builder.Services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ICurrentUser, ClaimsCurrentUser>();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(AuthEndpoints.LoginRateLimitPolicy, context =>
+    {
+        var limit = context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<AuthOptions>>()
+            .Value.LoginPermitLimit;
+        return RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
+    });
+    options.OnRejected = async (context, ct) =>
+    {
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        await WriteProblemAsync(context.HttpContext, StatusCodes.Status429TooManyRequests, "Too many login attempts. Try again in a minute.", ErrorCodes.RateLimited);
+    };
+});
+
+// Behind the reverse proxy (DECISIONS D14): trust X-Forwarded-For/-Proto only from configured networks, so the
+// login rate limit sees the real client address and the cookie is issued as Secure.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    // Entries may also be comma-separated lists, so one environment variable can carry several networks.
+    var networks = (builder.Configuration.GetSection("ReverseProxy:KnownNetworks").Get<string[]>() ?? [])
+        .SelectMany(entry => entry.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    foreach (var network in networks)
+    {
+        options.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+    }
+});
+
 builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context => ErrorCodes.EnsureCode(context.ProblemDetails));
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// `--migrate`: apply migrations, create the owner user, and exit (production deployment step, DECISIONS D14).
+if (args.Contains("--migrate"))
+{
+    await using var scope = app.Services.CreateAsyncScope();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("DatabaseMigrator");
+    await DatabaseMigrator.MigrateAsync(db, logger);
+    return;
+}
+
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -72,16 +162,59 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
     await DevelopmentSeeder.MigrateAndSeedAsync(db, Path.Combine(AppContext.BaseDirectory, "samples"), logger);
 }
 
+// The built Angular app (container image only). Static files are served before authentication: the SPA itself is
+// public, the data behind /api is not.
+var spaIndex = app.Environment.WebRootPath is { } webRoot ? Path.Combine(webRoot, "index.html") : null;
+var hostsSpa = spaIndex is not null && File.Exists(spaIndex);
+if (hostsSpa)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
+
 // The integration tests compare the document with the committed snapshot web/openapi/v1.json (ARCHITECTURE section 7).
 if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowAnonymous();
 }
 
 app.MapHealthEndpoints();
+app.MapAuthEndpoints();
+app.MapMeEndpoints();
 app.MapDocumentEndpoints();
 
+if (hostsSpa)
+{
+    // Client-side routes (/library, /read/...) get index.html; unknown /api routes stay 404 ProblemDetails.
+    app.MapFallback("/api/{**rest}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound))
+        .ExcludeFromDescription();
+    app.MapFallbackToFile("index.html", new StaticFileOptions
+    {
+        OnPrepareResponse = context => context.Context.Response.Headers.CacheControl = "no-cache",
+    }).AllowAnonymous();
+}
+
 app.Run();
+
+static Task WriteProblemAsync(HttpContext context, int status, string title, string code)
+{
+    context.Response.StatusCode = status;
+    return context.RequestServices.GetRequiredService<IProblemDetailsService>().WriteAsync(new ProblemDetailsContext
+    {
+        HttpContext = context,
+        ProblemDetails = new ProblemDetails
+        {
+            Status = status,
+            Title = title,
+            Extensions = { ["code"] = code },
+        },
+    }).AsTask();
+}
 
 // Makes the entry point visible to WebApplicationFactory in the integration tests.
 public partial class Program;

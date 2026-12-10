@@ -1,0 +1,31 @@
+<mat-toolbar class="bar">
+  <a mat-icon-button routerLink="/library" aria-label="Back to library"><mat-icon>arrow_back</mat-icon></a>
+  <span class="title">Settings</span>
+</mat-toolbar>
+
+@if (me.isLoading() || saving()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading" />
+}
+
+<main class="content">
+  @if (me.error()) {
+    <section class="state" role="alert">
+      <p>{{ errorMessage() }}</p>
+      <button mat-flat-button type="button" (click)="me.reload()">Try again</button>
+    </section>
+  } @else if (me.hasValue()) {
+    <mat-form-field class="field">
+      <mat-label>Explanation language</mat-label>
+      <select
+        matNativeControl
+        [disabled]="saving()"
+        (change)="setLanguage($any($event.target).value)"
+      >
+        @for (language of options(me.value().explanationLanguage); track language.code) {
+          <option [value]="language.code" [selected]="language.code === me.value().explanationLanguage">{{ language.label }}</option>
+        }
+      </select>
+      <mat-hint>AI explanations of words and sentences are written in this language.</mat-hint>
+    </mat-form-field>
+  }
+</main>

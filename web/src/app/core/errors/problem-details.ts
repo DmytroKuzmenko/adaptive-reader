@@ -15,6 +15,10 @@ const FALLBACK: Record<string, string> = {
   section_not_found: 'This section was not found.',
   database_unavailable: 'The service is temporarily unavailable. Please try again.',
   duplicate_document: 'This text is already in your library.',
+  invalid_credentials: 'Wrong password.',
+  rate_limited: 'Too many attempts. Wait a minute and try again.',
+  unauthenticated: 'Your session has ended. Please sign in again.',
+  invalid_explanation_language: 'This language is not supported.',
   network: 'Cannot reach the server. Check your connection and try again.',
 };
 

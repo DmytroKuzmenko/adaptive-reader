@@ -6,14 +6,11 @@ public interface ICurrentUser
     Guid Id { get; }
 }
 
-/// <summary>Identifies the one user row created by the development seed.</summary>
+/// <summary>
+/// The owner: the one user row created by the development seed and by <c>--migrate</c>. The login endpoint signs in
+/// as this user (single-password deployment, DECISIONS D6).
+/// </summary>
 public static class SeededUser
 {
     public static readonly Guid Id = new("00000000-0000-7000-8000-000000000001");
-}
-
-/// <summary>Returns the seeded user. Replaced by a cookie-backed implementation in the authentication slice.</summary>
-public sealed class SeededCurrentUser : ICurrentUser
-{
-    public Guid Id => SeededUser.Id;
 }

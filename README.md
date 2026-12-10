@@ -67,7 +67,7 @@ docker compose up -d
 dotnet run --project src/AdaptiveReader.Api
 ```
 
-The API listens on `http://localhost:5000`. Until authentication arrives (Slice 5) the API refuses to start in any environment other than Development, because every request acts as the seeded user. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
+The API listens on `http://localhost:5000`. The development password is `dev` (set in `appsettings.Development.json`; override it with `dotnet user-secrets set Auth:Password <value> --project src/AdaptiveReader.Api`). Outside Development the API refuses to start without `Auth:Password`. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
 
 Run the web app (second terminal; it proxies `/api` to the API on port 5000):
 
@@ -77,7 +77,7 @@ npm ci
 npm start
 ```
 
-Open `http://localhost:4200`. Frontend checks: `npm run build` and `npm test -- --watch=false`.
+Open `http://localhost:4200` and sign in with the password. Frontend checks: `npm run build` and `npm test -- --watch=false`.
 
 After changing an API endpoint, refresh the OpenAPI snapshot and the TypeScript types:
 
@@ -90,10 +90,12 @@ Try the API directly:
 
 ```bash
 curl http://localhost:5000/api/health
-curl http://localhost:5000/api/documents
+# every other endpoint needs the auth cookie: sign in once and keep it in a cookie jar
+curl -c cookies.txt -H 'Content-Type: application/json' -d '{"password":"dev"}' http://localhost:5000/api/auth/login
+curl -b cookies.txt http://localhost:5000/api/documents
 # take an id and a section id from the previous responses:
-curl http://localhost:5000/api/documents/<documentId>
-curl http://localhost:5000/api/documents/<documentId>/sections/<sectionId>
+curl -b cookies.txt http://localhost:5000/api/documents/<documentId>
+curl -b cookies.txt http://localhost:5000/api/documents/<documentId>/sections/<sectionId>
 ```
 
 The OpenAPI document (Development only) is at `http://localhost:5000/openapi/v1.json`.
@@ -118,6 +120,22 @@ Migrations live in `src/AdaptiveReader.Core/Persistence/Migrations`. To add one 
 dotnet ef migrations add <Name> --project src/AdaptiveReader.Core --startup-project src/AdaptiveReader.Api --output-dir Persistence/Migrations
 ```
 
+## Deploy
+
+The production image contains the API and the built Angular app and serves both on one port. It is meant for a small VPS with Docker Compose and a TLS reverse proxy (for example Caddy) in front.
+
+```bash
+cp .env.example .env        # then set AUTH_PASSWORD and POSTGRES_PASSWORD
+docker compose --profile prod up -d --build
+```
+
+This builds the image, starts PostgreSQL, runs the one-shot `migrate` service (`--migrate`: applies migrations, creates the owner user, exits), and then starts `app` on `127.0.0.1:${APP_PORT}` (default 8080). Run the same command after `git pull` to deploy a new version; migrations run before the new app starts.
+
+- **Reverse proxy.** Terminate TLS in the proxy and forward to `127.0.0.1:8080`, for example with the Caddyfile line `reader.example.com { reverse_proxy 127.0.0.1:8080 }`. The app trusts `X-Forwarded-For`/`-Proto` only from Docker's private bridge networks (`TRUSTED_PROXY_NETWORKS` in `.env`), so the login rate limit sees the real client address. The auth cookie is always `Secure` in production, so the app must be reached over HTTPS.
+- **Sessions** survive redeploys: the keys that sign the cookie live in the `app-keys` volume.
+- **Backups.** The data is in the `postgres-data` volume. Back it up from a host cron job, for example `docker compose exec -T postgres pg_dump -U adaptive_reader adaptive_reader | gzip > backup-$(date +%F).sql.gz`, and copy the file off the server.
+- **Logs**: `docker compose --profile prod logs -f app` (JSON lines).
+
 ## Tests
 
 ```bash
@@ -136,12 +154,14 @@ CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on
 ## Repository layout
 
 ```text
-src/AdaptiveReader.Api        host, endpoints, DI, OpenAPI
+src/AdaptiveReader.Api        host, endpoints, cookie auth, DI, OpenAPI, SPA hosting in the image
 src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
 src/AdaptiveReader.Providers  placeholder for the LLM and TTS adapters (Slices 8 and 11)
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration)
+web/                          Angular app
 samples/                      synthetic sample texts used by the development seed
 docs/                         product and architecture documentation
+Dockerfile, compose.yaml      production image; PostgreSQL for development, the full stack under the `prod` profile
 ```
 
 ## Portfolio intent

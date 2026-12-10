@@ -18,7 +18,7 @@ public sealed class DocumentManagementTests(ApiFixture fixture) : IAsyncLifetime
     private readonly List<Guid> _created = [];
     private readonly List<Guid> _createdUsers = [];
 
-    private HttpClient Client => fixture.Factory.CreateClient();
+    private HttpClient Client => fixture.CreateClient();
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -63,7 +63,7 @@ public sealed class DocumentManagementTests(ApiFixture fixture) : IAsyncLifetime
         _createdUsers.Add(userId);
         var factory = fixture.Factory.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services => services.AddScoped<ICurrentUser>(_ => new FixedUser(userId))));
-        return factory.CreateClient();
+        return fixture.CreateClient(factory);
     }
 
     private sealed class FixedUser(Guid id) : ICurrentUser
@@ -310,9 +310,8 @@ public sealed class DocumentManagementTests(ApiFixture fixture) : IAsyncLifetime
     public async Task Malformed_or_wrongly_typed_bodies_are_400_problems_in_every_environment(string environment)
     {
         // Development is what `dotnet run` uses; by default it rethrows body-binding failures as 500.
-        var client = fixture.Factory
-            .WithWebHostBuilder(builder => builder.UseEnvironment(environment))
-            .CreateClient();
+        var client = fixture.CreateClient(fixture.Factory
+            .WithWebHostBuilder(builder => builder.UseEnvironment(environment)));
         var id = (await ImportAsync("en", UniqueText())).Id;
 
         foreach (var body in new[] { "{ this is not json", "", "null", "[]", """{"language":5,"text":"x"}""" })

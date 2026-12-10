@@ -13,6 +13,7 @@ public static class HealthEndpoints
                     ? Results.Ok(new HealthResponse("ok"))
                     : Problems.DatabaseUnavailable())
             .WithName("GetHealth")
+            .AllowAnonymous()
             .WithTags("Health")
             .Produces<HealthResponse>()
             .ProducesProblem(StatusCodes.Status503ServiceUnavailable);

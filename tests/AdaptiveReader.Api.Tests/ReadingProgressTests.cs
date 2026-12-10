@@ -18,7 +18,7 @@ public sealed class ReadingProgressTests(ApiFixture fixture) : IAsyncLifetime
     private readonly List<Guid> _createdUsers = [];
     private readonly List<Guid> _touchedSeededDocuments = [];
 
-    private HttpClient Client => fixture.Factory.CreateClient();
+    private HttpClient Client => fixture.CreateClient();
 
     public Task InitializeAsync() => Task.CompletedTask;
 
@@ -62,7 +62,7 @@ public sealed class ReadingProgressTests(ApiFixture fixture) : IAsyncLifetime
         _createdUsers.Add(userId);
         var factory = fixture.Factory.WithWebHostBuilder(builder =>
             builder.ConfigureServices(services => services.AddScoped<ICurrentUser>(_ => new FixedUser(userId))));
-        return factory.CreateClient();
+        return fixture.CreateClient(factory);
     }
 
     private sealed class FixedUser(Guid id) : ICurrentUser

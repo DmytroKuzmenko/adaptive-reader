@@ -125,7 +125,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 5 ☐ Login and a deployable container
+## Slice 5 ☑ Login and a deployable container
 
 **User-visible outcome.** The app asks for a password. It can be deployed with `docker compose` to a VPS and used on a phone as a plain reader with progress. This is the first slice the author can use daily.
 
@@ -144,6 +144,13 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Integration: 401 without cookie; login success and failure; rate limit returns 429 after 5 attempts; authenticated flow through the existing endpoints; settings update.
 
 **Acceptance criteria.** S14 in full, S15 without `features`. `docker compose --profile prod up` serves the SPA and API on one port.
+
+**Status.** Implemented on branch `slice-5-auth-deploy` (stacked on the 2026-12-10 re-plan). Notes:
+- The fallback authorization policy makes every endpoint require the cookie unless it opts out (health, `/api/auth/*`, OpenAPI in Development/Testing, SPA files). `SeededCurrentUser` and the fail-closed startup guard are gone; `ClaimsCurrentUser` reads the cookie principal and the password unlocks the owner user (`SeededUser.Id`), created by the development seed and by `--migrate` (`DatabaseMigrator`).
+- `Auth:Password` is validated on start in every environment; Development uses the non-secret `dev` from `appsettings.Development.json`. Cookie keys persist to `Auth:KeysDirectory` (a volume in the image), so redeploys keep the session. The integration tests share one key directory and sign in once (`ApiFixture.CreateClient`), the rate-limit test uses its own host with the default limit.
+- Forwarded headers are trusted from `ReverseProxy:KnownNetworks` (comma-separated allowed). The compose default covers all private ranges because Docker's bridge subnet differs per host (on the verification machine it was `192.168.0.0/20`, not `172.16.0.0/12`); safe because the app port is bound to `127.0.0.1`.
+- Verified locally: `dotnet test` (Core 142, Api 96) and `npm test` (66) green; `docker compose --profile prod up -d --build` on an empty database ran `migrate`, served the SPA and API on one port, returned 401 ProblemDetails without a cookie, kept the session across `--force-recreate app`, and limited the sixth login per forwarded client IP; a Playwright run at 360 px covered redirect to login with `returnUrl`, wrong password, sign in, settings change persisted across reload, logout. A host without `Auth:Password` exits with a message naming it.
+- New error codes: `invalid_credentials`, `unauthenticated`, `rate_limited`, `invalid_explanation_language`, `user_not_found`. CI gained a job that builds the production image.
 
 **Depends on.** Slice 4.
 

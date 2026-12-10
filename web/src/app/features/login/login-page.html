@@ -1,0 +1,22 @@
+@if (busy()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Signing in" />
+}
+
+<main class="content">
+  <h1 class="title">Adaptive Reader</h1>
+  <form [formGroup]="form" (ngSubmit)="submit()" class="form" novalidate>
+    <mat-form-field>
+      <mat-label>Password</mat-label>
+      <input matInput type="password" formControlName="password" autocomplete="current-password" />
+      @if (password.hasError('required') && password.touched) {
+        <mat-error>Enter the password.</mat-error>
+      }
+    </mat-form-field>
+
+    @if (error(); as message) {
+      <p class="problem" role="alert">{{ message }}</p>
+    }
+
+    <button mat-flat-button type="submit" [disabled]="busy()">Sign in</button>
+  </form>
+</main>
