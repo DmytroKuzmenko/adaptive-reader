@@ -64,6 +64,8 @@ adaptive-reader/
   tests/
     AdaptiveReader.Core.Tests/     unit tests (xUnit): segmentation, normalisation, cache keys, progress maths
     AdaptiveReader.Api.Tests/      integration tests: WebApplicationFactory + Testcontainers PostgreSQL, fake providers
+  evals/
+    AdaptiveReader.Evals/          offline evaluation harness (console), datasets/, reports/ (D17)
   web/                             Angular workspace (single app)
   samples/                         public-domain sample texts used by the development seed
   compose.yaml                     PostgreSQL for local development; app service added in the packaging slice
@@ -241,8 +243,10 @@ public interface IExplanationProvider
 - **Resilience is owned by the adapter** and wraps the *complete* operation: HTTP request → response parsing → structured-output validation. Maximum two attempts in total, 30-second timeout per attempt. A second attempt happens only for transient HTTP/network failures (timeouts, 408, 429, 5xx) or invalid/unparsable structured output. The `HttpClient` used by the adapter has **no** retry handler of its own, so independent retry loops cannot multiply provider calls; `ExplanationService` and the endpoint do not retry either. After the second failure the adapter throws `ExplanationProviderException`.
 - **Failure** surfaces as `503 explanation_unavailable`; nothing is stored, the client can retry.
 - **Cost control**: caching by key, input capped at 2,000 characters of context, output capped at ~400 tokens, one small model. Token usage is stored per row and logged, so monthly cost is answerable from the database.
+- **Adapter implementation (D15)**: the real adapter is one class over `Microsoft.Extensions.AI` `IChatClient`; the chat backend (`OpenAI` or `Ollama`) is chosen by configuration at startup.
+- **Streaming**: `IExplanationProvider` also exposes `StreamAsync`, yielding raw output chunks plus a final `ExplanationResult`. `ExplanationService` extracts fields that are complete in the partial JSON and forwards them as `field` events, validates and stores the final result, then emits `done` (event contract in MVP_SPEC S12). On a second attempt the adapter yields a reset marker first. A cache hit never calls the provider.
 - **Development without a key**: `Providers:Explanation:Type = Fake` returns a deterministic canned result that echoes the input (`meaningInContext = "[fake] …"`). Integration tests always use the fake. The real adapter has a narrow unit test on request building and response parsing with recorded JSON fixtures; no test calls the network.
-- Configuration (`ExplanationOptions`): `Type` (`Fake` | provider name), `ApiKey`, `Model`, `BaseUrl?`, `TimeoutSeconds`. Validated on startup.
+- Configuration (`ExplanationOptions`): `Type` (`Fake` | `OpenAI` | `Ollama`), `ApiKey` (not required for `Ollama`), `Model`, `BaseUrl?`, `TimeoutSeconds`. Validated on startup. Prices per model live in `Providers:Pricing` (D16).
 
 ### 6.2 Text-to-speech
 
@@ -285,6 +289,7 @@ The API is the contract between backend and frontend. It is documented by the ge
 | Provider adapters | xUnit with recorded JSON fixtures, `HttpMessageHandler` stub | request construction, response parsing, error mapping. No network. |
 | Frontend | Jasmine/Karma or Vitest (whatever the Angular CLI version generates), only for logic worth testing: tokeniser, selection clamping, progress throttling, ProblemDetails mapping | components are not unit-tested for layout |
 | End-to-end | none in the MVP | revisit when the reader flow stabilises |
+| Evaluations (`evals/`) | console harness, not part of `dotnet test` (D17) | explanation quality per prompt version and model: deterministic checks plus a model-graded rubric; CI runs it against the fake only |
 
 Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`, partial unique index, `bytea`) and the tests must prove the migrations. The container is started once per test assembly.
 
@@ -305,7 +310,7 @@ Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`
 
 ## 12. Observability
 
-Built-in `ILogger` with structured logging (JSON console output in production). Every provider call logs provider, model, cache hit/miss, latency, and token counts under a request correlation id. `GET /api/health` checks the database. OpenTelemetry is added when Phase 2 introduces long-running adaptation work, not before.
+Built-in `ILogger` with structured logging (JSON console output in production). Every provider call logs provider, model, cache hit/miss, latency, and token counts under a request correlation id. `GET /api/health` checks the database. From Slice 9, provider calls are also traced and measured with OpenTelemetry (GenAI semantic conventions), exported over OTLP only when an endpoint is configured (D16); cost and usage reporting (S16) reads the database, not telemetry.
 
 ## 13. Deployment shape
 
@@ -320,7 +325,7 @@ Built-in `ILogger` with structured logging (JSON console output in production). 
 - No `Lexeme` table, no NLP library.
 - No search index; `ILIKE` on headwords is enough for hundreds to a few thousand items.
 - No caching layer outside PostgreSQL rows.
-- No multi-provider routing; changing the provider is a code change in `Providers` plus configuration.
+- No multi-provider routing; one chat backend is active per instance, chosen by configuration (D15).
 - No event publishing between modules; modules call each other's classes directly.
 
 Each later feature has an obvious insertion point (new module, new column, new table), which is the only kind of future-proofing this project does.

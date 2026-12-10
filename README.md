@@ -23,7 +23,7 @@ The product is intended to be useful as a real everyday tool, not only as an AI 
 
 ## What the first release does
 
-The MVP is a reader with a vocabulary memory: paste German or English text, read it on a phone or laptop with saved progress, select a word, phrase, or sentence, get a contextual explanation, hear it pronounced, and save it to *Learning* together with the sentence where it was met.
+The MVP is a reader with a vocabulary memory: paste German or English text or upload an EPUB book, read it on a phone or laptop with saved progress, select a word, phrase, or sentence, get a contextual explanation streamed into the reader, hear it pronounced, and save it to *Learning* together with the sentence where it was met.
 
 Adaptation to CEFR level, review scheduling, speech recognition, and search over reading history are later roadmap phases. The exact scope, acceptance criteria, and non-goals are in [docs/MVP_SPEC.md](docs/MVP_SPEC.md).
 
@@ -46,7 +46,8 @@ Adaptation to CEFR level, review scheduling, speech recognition, and search over
 - Angular / TypeScript
 - Docker Compose for local dependencies and deployment
 - xUnit, Testcontainers for integration tests
-- One LLM provider for contextual explanations and one TTS provider for pronunciation, both behind domain interfaces with fakes for development
+- `Microsoft.Extensions.AI` for contextual explanations (OpenAI in production, Ollama for key-less local development) and OpenAI text-to-speech for pronunciation, both behind domain interfaces with fakes for tests
+- OpenTelemetry for provider calls and an offline evaluation harness with committed reports (planned, Slice 9)
 
 The architecture is a modular monolith. Technologies are added when a requirement justifies them, not for their own sake; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -137,7 +138,7 @@ CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on
 ```text
 src/AdaptiveReader.Api        host, endpoints, DI, OpenAPI
 src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
-src/AdaptiveReader.Providers  placeholder for the LLM and TTS adapters (Slices 8 and 9)
+src/AdaptiveReader.Providers  placeholder for the LLM and TTS adapters (Slices 8 and 11)
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration)
 samples/                      synthetic sample texts used by the development seed
 docs/                         product and architecture documentation
@@ -145,4 +146,4 @@ docs/                         product and architecture documentation
 
 ## Portfolio intent
 
-Adaptive Reader is also intended to demonstrate full-stack engineering in a real product context: domain modelling for a learning domain, clear API contracts, database design, AI integration with explicit boundaries and versioned output, automated testing, and architectural trade-offs made deliberately.
+Adaptive Reader is also intended to demonstrate full-stack engineering in a real product context: domain modelling for a learning domain, clear API contracts, database design, AI integration with explicit boundaries and versioned output, streaming structured output, cost tracking and offline evaluation of model quality, automated testing, and architectural trade-offs made deliberately.
