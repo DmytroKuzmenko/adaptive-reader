@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { MATERIAL_ANIMATIONS } from '@angular/material/core';
 import { Router, provideRouter } from '@angular/router';
 import { DocumentDetail, Section } from '../../core/api/api-types';
 import { ReaderPage } from './reader-page';
@@ -30,12 +31,19 @@ const section0: Section = {
     { id: 'b', order: 1, paragraphIndex: 0, text: 'Second sentence.' },
     { id: 'c', order: 2, paragraphIndex: 1, text: 'Other paragraph.' },
   ],
+  encounters: [],
 };
 
 function setup(sectionId?: string) {
   window.scrollTo = vi.fn();
   TestBed.configureTestingModule({
-    providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    providers: [
+      provideHttpClient(),
+      provideHttpClientTesting(),
+      provideRouter([]),
+      // jsdom fires no animation events, so sheets and dialogs would never finish closing.
+      { provide: MATERIAL_ANIMATIONS, useValue: { animationsDisabled: true } },
+    ],
   });
   const http = TestBed.inject(HttpTestingController);
   const fixture = TestBed.createComponent(ReaderPage);
@@ -53,6 +61,7 @@ const section1: Section = {
   previousSectionId: 's0',
   nextSectionId: null,
   sentences: [{ id: 'd', order: 0, paragraphIndex: 0, text: 'Last one.' }],
+  encounters: [],
 };
 
 describe('ReaderPage', () => {
@@ -147,5 +156,78 @@ describe('ReaderPage', () => {
     fixture.detectChanges();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('not found');
     expect(el.querySelector('[role=alert] a')?.getAttribute('href')).toBe('/library');
+  });
+});
+
+describe('ReaderPage vocabulary (MVP_SPEC S9–S11)', () => {
+  const vocabSection: Section = {
+    ...section0,
+    sentences: [{ id: 'a', order: 0, paragraphIndex: 0, text: 'Der Hund ging nach Hause.' }],
+    encounters: [{ sentenceId: 'a', surfaceForm: 'Hund', vocabularyItemId: 'item-1' }],
+  };
+
+  async function open() {
+    const result = setup('s0');
+    result.http.expectOne(`/api/documents/${docId}`).flush({ ...detail, language: 'de' });
+    result.http.expectOne(`/api/documents/${docId}/sections/s0`).flush(vocabSection);
+    await result.fixture.whenStable();
+    result.fixture.detectChanges();
+    result.http.match(`/api/documents/${docId}/progress`);
+    return result;
+  }
+
+  const token = (el: HTMLElement, text: string) =>
+    Array.from(el.querySelectorAll<HTMLElement>('.w')).find((w) => w.textContent === text)!;
+  const overlay = () => document.querySelector('.cdk-overlay-container') as HTMLElement;
+  const button = (label: string) =>
+    Array.from(overlay().querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent?.includes(label))!;
+
+  it('underlines surface forms saved from the sentence', async () => {
+    const { el } = await open();
+
+    expect(token(el, 'Hund').classList).toContain('saved');
+    expect(token(el, 'ging').classList).not.toContain('saved');
+  });
+
+  it('saves a tapped word with the confirmed headword and marks it', async () => {
+    const { fixture, el, http } = await open();
+    token(el, 'ging').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(el.querySelector('.sentence.selected')).not.toBeNull();
+    button('Save to Learning').click();
+    // The sheet closes with an animation; the dialog opens after it is dismissed.
+    const headword = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const input = overlay().querySelector<HTMLInputElement>('input[formcontrolname=headword]');
+      if (!input) throw new Error('dialog not open yet');
+      return input;
+    });
+    expect(headword.value).toBe('ging');
+    headword.value = 'gehen';
+    headword.dispatchEvent(new Event('input'));
+    overlay().querySelector<HTMLFormElement>('form')!.dispatchEvent(new Event('submit'));
+    const request = await vi.waitFor(() => http.expectOne('/api/vocabulary'));
+    expect(request.request.body).toEqual({ language: 'de', headword: 'gehen', surfaceForm: 'ging', sentenceId: 'a', note: null });
+    request.flush({ item: { id: 'item-2', headword: 'gehen', language: 'de', status: 'Learning', encounterCount: 1 }, encounterId: 'e', created: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(token(el, 'ging').classList).toContain('saved');
+    expect(el.querySelector('.sentence.selected')).toBeNull();
+  });
+
+  it('shows Saved instead of the save action for an already saved form', async () => {
+    const { fixture, el } = await open();
+    token(el, 'Hund').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(button('Saved').disabled).toBe(true);
+    expect(button('Save to Learning')).toBeUndefined();
+    button('Close').click();
+    await fixture.whenStable();
   });
 });

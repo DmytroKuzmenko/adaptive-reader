@@ -71,12 +71,12 @@
           }
         </section>
       } @else if (current(); as current) {
-        <article class="text" [style.font-size.rem]="fontSize.rem()">
+        <article class="text" [style.font-size.rem]="fontSize.rem()" (click)="onTextClick($event)">
           <h1 class="section-title">{{ current.title }}</h1>
           @for (paragraph of paragraphs(); track paragraph.index) {
             <p>
               @for (sentence of paragraph.sentences; track sentence.id) {
-                <span class="sentence" [attr.data-sentence-id]="sentence.id">{{ sentence.text }}</span>&ngsp;
+                <span class="sentence" [class.selected]="selected()?.sentenceId === sentence.id" [attr.data-sentence-id]="sentence.id">@for (segment of segments().get(sentence.id); track segment.start) {<span [class.w]="segment.word" [class.saved]="segment.saved" [attr.data-start]="segment.start">{{ segment.text }}</span>}</span>&ngsp;
               }
             </p>
           }

@@ -3,6 +3,7 @@ using AdaptiveReader.Api.Auth;
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Persistence;
 using AdaptiveReader.Core.Users;
+using AdaptiveReader.Core.Vocabulary;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -96,6 +97,7 @@ builder.Services.AddAuthorizationBuilder()
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, ClaimsCurrentUser>();
+builder.Services.AddScoped<VocabularyService>();
 
 builder.Services.AddRateLimiter(options =>
 {
@@ -187,6 +189,7 @@ app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapMeEndpoints();
 app.MapDocumentEndpoints();
+app.MapVocabularyEndpoints();
 
 if (hostsSpa)
 {

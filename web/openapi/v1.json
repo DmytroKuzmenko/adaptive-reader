@@ -549,6 +549,66 @@
           }
         }
       }
+    },
+    "/api/vocabulary": {
+      "post": {
+        "tags": [
+          "Vocabulary"
+        ],
+        "operationId": "SaveVocabulary",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVocabularyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVocabularyResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVocabularyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -702,6 +762,27 @@
                 "$ref": "#/components/schemas/ProgressSummaryResponse"
               }
             ]
+          }
+        }
+      },
+      "EncounterMarkResponse": {
+        "required": [
+          "sentenceId",
+          "surfaceForm",
+          "vocabularyItemId"
+        ],
+        "type": "object",
+        "properties": {
+          "sentenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "surfaceForm": {
+            "type": "string"
+          },
+          "vocabularyItemId": {
+            "type": "string",
+            "format": "uuid"
           }
         }
       },
@@ -877,6 +958,66 @@
           }
         }
       },
+      "SaveVocabularyRequest": {
+        "required": [
+          "language",
+          "headword",
+          "surfaceForm",
+          "sentenceId",
+          "note"
+        ],
+        "type": "object",
+        "properties": {
+          "language": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "headword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "surfaceForm": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "sentenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "SaveVocabularyResponse": {
+        "required": [
+          "item",
+          "encounterId",
+          "created"
+        ],
+        "type": "object",
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/VocabularyItemSummaryResponse"
+          },
+          "encounterId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created": {
+            "type": "boolean"
+          }
+        }
+      },
       "SectionResponse": {
         "required": [
           "id",
@@ -885,7 +1026,8 @@
           "title",
           "previousSectionId",
           "nextSectionId",
-          "sentences"
+          "sentences",
+          "encounters"
         ],
         "type": "object",
         "properties": {
@@ -922,6 +1064,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SentenceResponse"
+            }
+          },
+          "encounters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EncounterMarkResponse"
             }
           }
         }
@@ -1005,6 +1153,35 @@
             ]
           }
         }
+      },
+      "VocabularyItemSummaryResponse": {
+        "required": [
+          "id",
+          "headword",
+          "language",
+          "status",
+          "encounterCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "headword": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "encounterCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
       }
     }
   },
@@ -1020,6 +1197,9 @@
     },
     {
       "name": "Documents"
+    },
+    {
+      "name": "Vocabulary"
     }
   ]
 }

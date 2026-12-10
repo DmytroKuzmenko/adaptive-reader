@@ -164,6 +164,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vocabulary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["SaveVocabulary"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -207,6 +223,13 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             progress: null | components["schemas"]["ProgressSummaryResponse"];
+        };
+        EncounterMarkResponse: {
+            /** Format: uuid */
+            sentenceId: string;
+            surfaceForm: string;
+            /** Format: uuid */
+            vocabularyItemId: string;
         };
         HealthResponse: {
             status: string;
@@ -256,6 +279,20 @@ export interface components {
             /** Format: uuid */
             sentenceId: string;
         };
+        SaveVocabularyRequest: {
+            language: null | string;
+            headword: null | string;
+            surfaceForm: null | string;
+            /** Format: uuid */
+            sentenceId: string;
+            note: null | string;
+        };
+        SaveVocabularyResponse: {
+            item: components["schemas"]["VocabularyItemSummaryResponse"];
+            /** Format: uuid */
+            encounterId: string;
+            created: boolean;
+        };
         SectionResponse: {
             /** Format: uuid */
             id: string;
@@ -269,6 +306,7 @@ export interface components {
             /** Format: uuid */
             nextSectionId: null | string;
             sentences: components["schemas"]["SentenceResponse"][];
+            encounters: components["schemas"]["EncounterMarkResponse"][];
         };
         SectionSummaryResponse: {
             /** Format: uuid */
@@ -293,6 +331,15 @@ export interface components {
         };
         UpdateSettingsRequest: {
             explanationLanguage: null | string;
+        };
+        VocabularyItemSummaryResponse: {
+            /** Format: uuid */
+            id: string;
+            headword: string;
+            language: string;
+            status: string;
+            /** Format: int32 */
+            encounterCount: number;
         };
     };
     responses: never;
@@ -745,6 +792,57 @@ export interface operations {
             };
             /** @description Payload Too Large */
             413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SaveVocabulary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveVocabularyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveVocabularyResponse"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SaveVocabularyResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

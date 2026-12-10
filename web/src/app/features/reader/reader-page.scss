@@ -72,3 +72,21 @@
   // Keeps a sentence scrolled to the top below the fixed bar.
   scroll-margin-top: 72px;
 }
+
+.sentence.selected {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+  border-radius: 4px;
+}
+
+.w {
+  cursor: pointer;
+  // The action sheet and the sentence highlight are the feedback; the grey tap flash on phones is noise.
+  -webkit-tap-highlight-color: transparent;
+}
+
+// Saved surface forms in this sentence (MVP_SPEC S11): underlined, not coloured, so reading stays calm.
+.saved {
+  text-decoration: underline 2px var(--mat-sys-primary);
+  text-underline-offset: 3px;
+}

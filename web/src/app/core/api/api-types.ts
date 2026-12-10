@@ -12,3 +12,5 @@ export type Progress = components['schemas']['ProgressResponse'];
 export type SaveProgressRequest = components['schemas']['SaveProgressRequest'];
 export type Me = components['schemas']['MeResponse'];
 export type UpdateSettingsRequest = components['schemas']['UpdateSettingsRequest'];
+export type EncounterMark = components['schemas']['EncounterMarkResponse'];
+export type SaveVocabularyResponse = components['schemas']['SaveVocabularyResponse'];

@@ -1,6 +1,7 @@
 using AdaptiveReader.Core.Library;
 using AdaptiveReader.Core.Reading;
 using AdaptiveReader.Core.Users;
+using AdaptiveReader.Core.Vocabulary;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdaptiveReader.Core.Persistence;
@@ -16,6 +17,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<Sentence> Sentences => Set<Sentence>();
 
     public DbSet<ReadingProgress> ReadingProgress => Set<ReadingProgress>();
+
+    public DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
+
+    public DbSet<WordEncounter> WordEncounters => Set<WordEncounter>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

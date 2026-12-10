@@ -1,6 +1,9 @@
-import { Component, afterRenderEffect, computed, effect, inject, input, untracked } from '@angular/core';
+import { Component, DestroyRef, afterRenderEffect, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
+import { MatBottomSheet } from '@angular/material/bottom-sheet';
 import { MatButtonModule } from '@angular/material/button';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatIconModule } from '@angular/material/icon';
 import { MatListModule } from '@angular/material/list';
@@ -8,15 +11,26 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { Router, RouterLink } from '@angular/router';
-import { of } from 'rxjs';
+import { filter, of, switchMap } from 'rxjs';
+import { EncounterMark } from '../../core/api/api-types';
+import { VocabularyApi } from '../../core/api/vocabulary-api';
 import { DocumentsApi } from '../../core/api/documents-api';
 import { toAppError } from '../../core/errors/problem-details';
 import { ProgressTracker } from './progress-tracker';
 import { ThrottledSender } from './throttled-sender';
 import { FONT_SIZE_STEPS, FontSizeSetting, FontSizeStep } from './font-size';
 import { groupParagraphs } from './paragraphs';
+import { SaveDialog, SaveDialogData, SaveDialogResult } from './save-dialog';
+import { ReaderSelection, phraseFromSelection, wordFromTarget } from './selection';
+import { SelectionSheet, SelectionSheetAction, SelectionSheetData } from './selection-sheet';
+import { Segment, segmentSentence } from './tokens';
 
 export const PROGRESS_INTERVAL_MS = 2000;
+
+/** How long a native selection must stay unchanged before it opens the action sheet (handles are still moving). */
+export const SELECTION_SETTLE_MS = 400;
+
+const HAS_LETTER = /\p{L}/u;
 
 interface Position {
   sectionId: string;
@@ -41,6 +55,10 @@ interface Position {
 export class ReaderPage {
   private readonly api = inject(DocumentsApi);
   private readonly router = inject(Router);
+  private readonly vocabulary = inject(VocabularyApi);
+  private readonly bottomSheet = inject(MatBottomSheet);
+  private readonly dialog = inject(MatDialog);
+  private readonly snackBar = inject(MatSnackBar);
   protected readonly fontSize = inject(FontSizeSetting);
 
   /** Route parameters (bound through `withComponentInputBinding`). */
@@ -68,6 +86,30 @@ export class ReaderPage {
 
   protected readonly paragraphs = computed(() => groupParagraphs(this.current()?.sentences ?? []));
 
+  /** Saves made while this section is open; the section payload has the older ones (MVP_SPEC S11 marking). */
+  private readonly addedMarks = signal<EncounterMark[]>([]);
+
+  private readonly surfaceForms = computed(() => {
+    const forms = new Map<string, string[]>();
+    for (const mark of [...(this.current()?.encounters ?? []), ...this.addedMarks()]) {
+      forms.set(mark.sentenceId, [...(forms.get(mark.sentenceId) ?? []), mark.surfaceForm]);
+    }
+    return forms;
+  });
+
+  /** Each sentence split into word tokens and the text between them, with saved surface forms marked. */
+  protected readonly segments = computed(() => {
+    const forms = this.surfaceForms();
+    const result = new Map<string, Segment[]>();
+    for (const sentence of this.current()?.sentences ?? []) {
+      result.set(sentence.id, segmentSentence(sentence.text, forms.get(sentence.id)));
+    }
+    return result;
+  });
+
+  /** The selection whose action sheet or save dialog is open; its sentence is highlighted. */
+  protected readonly selected = signal<ReaderSelection | undefined>(undefined);
+
   protected readonly error = computed(() => {
     const failure = this.document.error() ?? this.section.error();
     return failure ? toAppError(failure.cause ?? failure) : undefined;
@@ -86,6 +128,28 @@ export class ReaderPage {
   });
 
   constructor() {
+    // Marks added locally belong to the section they were made in.
+    effect(() => {
+      this.current();
+      this.addedMarks.set([]);
+    });
+
+    // Phrase selection (MVP_SPEC S9): a native selection that has settled opens the action sheet.
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    const onSelectionChange = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => {
+        const root = window.document.querySelector<HTMLElement>('article.text');
+        const phrase = root && !this.selected() ? phraseFromSelection(root, window.getSelection()) : null;
+        if (phrase) this.openActions(phrase);
+      }, SELECTION_SETTLE_MS);
+    };
+    window.document.addEventListener('selectionchange', onSelectionChange);
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(settle);
+      window.document.removeEventListener('selectionchange', onSelectionChange);
+    });
+
     // `/read/:documentId` has no section: open the saved one, or the first.
     effect(() => {
       const doc = this.doc();
@@ -145,6 +209,65 @@ export class ReaderPage {
         sender.flush();
       });
     });
+  }
+
+  /** Word selection: a tap on a token, unless the user is making a native selection. */
+  protected onTextClick(event: MouseEvent): void {
+    const native = window.getSelection();
+    if ((native && !native.isCollapsed) || this.selected()) return;
+    const word = wordFromTarget(event.target);
+    if (word) this.openActions(word);
+  }
+
+  protected isSaved(selection: ReaderSelection): boolean {
+    return (this.surfaceForms().get(selection.sentenceId) ?? []).includes(selection.text);
+  }
+
+  private openActions(selection: ReaderSelection): void {
+    this.selected.set(selection);
+    // The sheet replaces the native selection menu on phones.
+    window.getSelection()?.removeAllRanges();
+    this.bottomSheet
+      .open<SelectionSheet, SelectionSheetData, SelectionSheetAction>(SelectionSheet, {
+        data: { text: selection.text, saved: this.isSaved(selection), canSave: HAS_LETTER.test(selection.text) },
+      })
+      .afterDismissed()
+      .subscribe((action) => {
+        if (action === 'save') this.save(selection);
+        else this.selected.set(undefined);
+      });
+  }
+
+  private save(selection: ReaderSelection): void {
+    const language = this.doc()?.language ?? '';
+    const sentenceText = this.current()?.sentences.find((s) => s.id === selection.sentenceId)?.text ?? '';
+    this.dialog
+      .open<SaveDialog, SaveDialogData, SaveDialogResult>(SaveDialog, {
+        data: { surfaceForm: selection.text, sentenceText },
+        width: '32rem',
+      })
+      .afterClosed()
+      .pipe(
+        filter((result): result is SaveDialogResult => !!result),
+        switchMap((result) =>
+          this.vocabulary.save({ language, sentenceId: selection.sentenceId, surfaceForm: selection.text, ...result }),
+        ),
+      )
+      .subscribe({
+        next: (saved) => {
+          this.addedMarks.update((marks) => [
+            ...marks,
+            { sentenceId: selection.sentenceId, surfaceForm: selection.text, vocabularyItemId: saved.item.id },
+          ]);
+          this.snackBar.open(`Saved “${saved.item.headword}” to Learning`, undefined, { duration: 3000 });
+          this.selected.set(undefined);
+        },
+        error: (failure: unknown) => {
+          this.snackBar.open(toAppError(failure).message, 'Dismiss', { duration: 6000 });
+          this.selected.set(undefined);
+        },
+        complete: () => this.selected.set(undefined),
+      });
   }
 
   protected setFontSize(step: FontSizeStep): void {

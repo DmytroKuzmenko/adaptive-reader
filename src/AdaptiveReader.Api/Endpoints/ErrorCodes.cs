@@ -26,6 +26,12 @@ public static class ErrorCodes
     public const string EpubInvalid = "epub_invalid";
     public const string FileTooLarge = "file_too_large";
     public const string CsrfHeaderMissing = "csrf_header_missing";
+    public const string SentenceNotFound = "sentence_not_found";
+    public const string InvalidHeadword = "invalid_headword";
+    public const string InvalidSurfaceForm = "invalid_surface_form";
+    public const string NoteTooLong = "note_too_long";
+    public const string SurfaceFormNotInSentence = "surface_form_not_in_sentence";
+    public const string LanguageMismatch = "language_mismatch";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -57,6 +63,9 @@ internal static class Problems
 {
     public static IResult DocumentNotFound() =>
         NotFound("Document not found.", ErrorCodes.DocumentNotFound);
+
+    public static IResult SentenceNotFound() =>
+        NotFound("Sentence not found.", ErrorCodes.SentenceNotFound);
 
     public static IResult SectionNotFound() =>
         NotFound("Section not found.", ErrorCodes.SectionNotFound);
