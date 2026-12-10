@@ -29,6 +29,20 @@ export class DocumentsApi {
     });
   }
 
+  /**
+   * Uploads an EPUB (MVP_SPEC S1a). An empty language lets the server use the book's own; an empty title uses the
+   * book's title. `X-Requested-With` is required by the API for this multipart endpoint (CSRF, ARCHITECTURE §8).
+   */
+  importEpub(request: { file: File; language: '' | 'de' | 'en'; title: string }): Observable<CreatedDocument> {
+    const form = new FormData();
+    form.append('file', request.file, request.file.name);
+    if (request.language) form.append('language', request.language);
+    if (request.title.trim()) form.append('title', request.title.trim());
+    return this.http.post<CreatedDocument>('/api/documents/epub', form, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    });
+  }
+
   rename(documentId: string, title: string): Observable<DocumentSummary> {
     return this.http.patch<DocumentSummary>(`/api/documents/${documentId}`, { title });
   }

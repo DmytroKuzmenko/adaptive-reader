@@ -79,3 +79,75 @@ describe('ImportPage', () => {
     expect((el.querySelector('button[type=submit]') as HTMLButtonElement).disabled).toBe(false);
   });
 });
+
+describe('ImportPage EPUB upload', () => {
+  function chooseEpub(el: HTMLElement, fixture: { detectChanges(): void }, file: File) {
+    const input = el.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', { value: [file] });
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  function epubMode() {
+    const result = setup();
+    const toggle = Array.from(result.el.querySelectorAll('mat-button-toggle button')).find((b) => b.textContent?.includes('EPUB')) as HTMLButtonElement;
+    toggle.click();
+    result.fixture.detectChanges();
+    return result;
+  }
+
+  it('uploads the book as multipart with the CSRF header and opens it', () => {
+    const { fixture, el, http, submit } = epubMode();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    chooseEpub(el, fixture, new File(['zip'], 'book.epub', { type: 'application/epub+zip' }));
+    submit();
+
+    const request = http.expectOne('/api/documents/epub');
+    expect(request.request.method).toBe('POST');
+    expect(request.request.headers.get('X-Requested-With')).toBe('XMLHttpRequest');
+    const body = request.request.body as FormData;
+    expect((body.get('file') as File).name).toBe('book.epub');
+    expect(body.has('language')).toBe(false);
+    expect(body.has('title')).toBe(false);
+    request.flush({ id: 'book-id', title: 'Book', language: 'de', sectionCount: 3, wordCount: 100 }, { status: 201, statusText: 'Created' });
+    expect(navigate).toHaveBeenCalledWith(['/read', 'book-id']);
+  });
+
+  it('requires a file and rejects files over 20 MB without calling the API', () => {
+    const { fixture, el, http, submit } = epubMode();
+    submit();
+    expect(el.textContent).toContain('Choose an EPUB file.');
+
+    const big = new File(['x'], 'big.epub');
+    Object.defineProperty(big, 'size', { value: 20 * 1024 * 1024 + 1 });
+    chooseEpub(el, fixture, big);
+    submit();
+
+    http.expectNone('/api/documents/epub');
+    expect(el.textContent).toContain('larger than 20 MB');
+  });
+
+  it('asks for the language when the book does not declare German or English', () => {
+    const { fixture, el, http, submit } = epubMode();
+    chooseEpub(el, fixture, new File(['zip'], 'livre.epub'));
+    submit();
+
+    http
+      .expectOne('/api/documents/epub')
+      .flush({ code: 'invalid_language', title: 'x' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('Choose the language');
+  });
+
+  it('explains an unreadable book', () => {
+    const { fixture, el, http, submit } = epubMode();
+    chooseEpub(el, fixture, new File(['zip'], 'drm.epub'));
+    submit();
+
+    http.expectOne('/api/documents/epub').flush({ code: 'epub_invalid', title: 'x' }, { status: 400, statusText: 'Bad Request' });
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('DRM');
+  });
+});

@@ -23,6 +23,9 @@ public static class ErrorCodes
     public const string RateLimited = "rate_limited";
     public const string InvalidExplanationLanguage = "invalid_explanation_language";
     public const string UserNotFound = "user_not_found";
+    public const string EpubInvalid = "epub_invalid";
+    public const string FileTooLarge = "file_too_large";
+    public const string CsrfHeaderMissing = "csrf_header_missing";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -42,6 +45,7 @@ public static class ErrorCodes
             400 => ValidationFailed,
             401 => Unauthenticated,
             404 => NotFound,
+            413 => FileTooLarge,
             429 => RateLimited,
             >= 500 => InternalError,
             _ => RequestFailed,
@@ -66,6 +70,12 @@ internal static class Problems
     /// <summary>The authenticated user has no row (database reset while a cookie was still valid).</summary>
     public static IResult UserNotFound() =>
         NotFound("User not found.", ErrorCodes.UserNotFound);
+
+    public static IResult FileTooLarge(long maxBytes, int status) =>
+        Results.Problem(
+            title: $"The file is larger than {maxBytes / (1024 * 1024)} MB.",
+            statusCode: status,
+            extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.FileTooLarge });
 
     public static IResult DatabaseUnavailable() =>
         Results.Problem(

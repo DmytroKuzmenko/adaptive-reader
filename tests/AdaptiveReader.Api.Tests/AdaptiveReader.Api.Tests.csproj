@@ -21,6 +21,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Synthetic EPUB builder shared with the unit tests. -->
+    <Compile Include="..\AdaptiveReader.Core.Tests\TestEpub.cs" Link="TestEpub.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Using Include="Xunit" />
   </ItemGroup>
 

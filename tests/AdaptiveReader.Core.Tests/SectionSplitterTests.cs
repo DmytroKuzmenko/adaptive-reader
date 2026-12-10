@@ -39,6 +39,10 @@ public class SectionSplitterTests
     [InlineData("Teil III")]
     [InlineData("Part x")]
     [InlineData("Part 2 – The Return")]
+    [InlineData("Erstes Kapitel")]
+    [InlineData("Sechsunddreißigstes Kapitel")]
+    [InlineData("ZWEITER TEIL")]
+    [InlineData("Drittes Buch")]
     public void Chapter_lines_are_headings_and_keep_their_text_as_title(string heading)
     {
         var sections = Split($"{heading}\nBody text.");
@@ -55,6 +59,9 @@ public class SectionSplitterTests
     [InlineData("Chapter one")]
     [InlineData("Chapters 1")]
     [InlineData("The Chapter 1 is long")]
+    [InlineData("Das erste Kapitel")]
+    [InlineData("Erstes Kapitel und mehr")]
+    [InlineData("Kapitel")]
     public void Lines_that_do_not_match_the_heading_rules_are_body_text(string line)
     {
         var sections = Split($"{line}\nMore text.");

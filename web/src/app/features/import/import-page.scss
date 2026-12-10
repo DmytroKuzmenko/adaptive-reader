@@ -22,3 +22,30 @@
   margin: 0 0 16px;
   color: var(--mat-sys-error);
 }
+
+.mode {
+  margin-bottom: 16px;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.file-input {
+  display: none;
+}
+
+.file-name {
+  overflow-wrap: anywhere;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.hint {
+  margin: 0 0 16px;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}

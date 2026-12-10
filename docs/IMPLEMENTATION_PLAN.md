@@ -156,7 +156,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 6 ☐ Import an EPUB book
+## Slice 6 ☑ Import an EPUB book
 
 **User-visible outcome.** On the import page the reader can choose an `.epub` file instead of pasting text. The book appears in the library with its title and one section per chapter, and reads exactly like a pasted text. This is what makes the app usable for reading real books.
 
@@ -177,6 +177,14 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Integration: upload a test EPUB → 201 with the expected section count; same book twice → 409 with the existing id; same text pasted and uploaded → 409; corrupt zip → 400 `epub_invalid`; file over the limit → 400 `file_too_large`; wrong language value → 400.
 
 **Acceptance criteria.** S1a in full. A full-length public-domain novel downloaded locally (not committed) imports and opens on a phone; this manual check is recorded in the status note.
+
+**Status.** Implemented on branch `slice-6-epub-import` (stacked on Slice 5). Notes:
+- Parsing choice: container, package, nav/NCX, and encryption are read with `System.IO.Compression` and `System.Xml` (DTD processing off, no resolver); chapter content is parsed with **HtmlAgilityPack** in `Core`, because real EPUB chapters are often not well-formed XML (named HTML entities such as `&nbsp;`, unclosed tags), which a strict XML reader rejects. No other dependency.
+- Real books changed the design during the slice. Project Gutenberg's *Die Verwandlung* keeps all chapters in one file with fragment links in the table of contents, so sections are split at targeted element ids rather than per file. *Effi Briest* is a converted plain-text edition without headings or a table of contents and marks chapters as `Erstes Kapitel`; S2 gained the German ordinal chapter-line rule, which applies to pasted text too. MVP_SPEC S1a now spells out these rules.
+- The upload reads the form itself (instead of parameter binding) so that an oversized body is `413 file_too_large`, and requires `X-Requested-With` because multipart can be posted cross-origin (ARCHITECTURE §8). Language is optional and falls back to the book's `dc:language`, which avoids parsing the EPUB in the browser.
+- Manual check (books downloaded from gutenberg.org into a scratch directory, not committed) on the production compose stack: *Die Verwandlung* (#22367) → 6 sections incl. I., II., III.; *Effi Briest* (#5323) → 38 sections incl. 36 chapters; *Pride and Prejudice* (#1342, no-images edition) → 64 sections, 130,169 words, imported in about 1.2 s, largest section served in 5 ms; the illustrated edition (24.8 MB) → 400 `file_too_large`; re-upload → 409 and the UI offers the existing document. Playwright at 360 px: EPUB mode of the import page, duplicate message, the book opens in the reader.
+- Tests: Core 175 (converter: spine order, nav and NCX titles, fragment-based sections, heading de-duplication, inline markup, entities, soft hyphens, footnote refs, ignored content, invalid and DRM files, XXE, zip bomb, path resolution), Api 110 (upload, metadata language and title, duplicates both ways, invalid file, size limits 400/413, CSRF header, 401), web 70 (EPUB mode).
+- New error codes: `epub_invalid`, `file_too_large`, `csrf_header_missing`.
 
 **Depends on.** Slice 5.
 
