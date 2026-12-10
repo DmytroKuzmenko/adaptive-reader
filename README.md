@@ -120,6 +120,37 @@ Migrations live in `src/AdaptiveReader.Core/Persistence/Migrations`. To add one 
 dotnet ef migrations add <Name> --project src/AdaptiveReader.Core --startup-project src/AdaptiveReader.Api --output-dir Persistence/Migrations
 ```
 
+## Explanations (AI)
+
+*Explain* in the reader sends the selected word, phrase, or sentence with its neighbouring sentences to a language model and streams a structured answer back (headword, part of speech, meaning here, translation, a simple paraphrase, a grammar note), written in the explanation language from *Settings*. Results are stored with provider, model, and prompt version, and the same selection in the same sentence is answered from the database the next time. See [MVP_SPEC S12](docs/MVP_SPEC.md) and [ARCHITECTURE §6.1](docs/ARCHITECTURE.md).
+
+The provider is chosen in `Providers:Explanation`:
+
+| `Type` | Use | Settings |
+|---|---|---|
+| `Fake` (default) | development and tests, no model | none; answers are canned `[fake] …` text |
+| `Ollama` | a real model locally, no API key | `Model`, optionally `BaseUrl` (default `http://localhost:11434/v1`) |
+| `OpenAI` | production | `ApiKey` (secret), `Model` |
+
+Local model with Ollama (the image needs about 8 GB of disk, a 3B model about 2 GB more):
+
+```bash
+docker compose --profile ollama up -d ollama
+docker compose exec ollama ollama pull qwen2.5:3b
+dotnet user-secrets set Providers:Explanation:Type Ollama --project src/AdaptiveReader.Api
+dotnet user-secrets set Providers:Explanation:Model qwen2.5:3b --project src/AdaptiveReader.Api
+```
+
+A 3B model on a CPU answers in roughly 10–20 seconds and follows the instructions only partly (on the verification run it wrote the German paraphrase in Russian); it is good for working on the feature, not for judging quality. OpenAI:
+
+```bash
+dotnet user-secrets set Providers:Explanation:Type OpenAI --project src/AdaptiveReader.Api
+dotnet user-secrets set Providers:Explanation:Model <model id> --project src/AdaptiveReader.Api
+dotnet user-secrets set Providers:Explanation:ApiKey <key> --project src/AdaptiveReader.Api
+```
+
+In Docker the same settings are the `EXPLANATION_*` variables in `.env` (see `.env.example`).
+
 ## Deploy
 
 The production image contains the API and the built Angular app and serves both on one port. It is meant for a small VPS with Docker Compose and a TLS reverse proxy (for example Caddy) in front.
@@ -156,7 +187,7 @@ CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on
 ```text
 src/AdaptiveReader.Api        host, endpoints, cookie auth, DI, OpenAPI, SPA hosting in the image
 src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
-src/AdaptiveReader.Providers  placeholder for the LLM and TTS adapters (Slices 8 and 11)
+src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenAI / Ollama); TTS adapter arrives in Slice 11
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration)
 web/                          Angular app
 samples/                      synthetic sample texts used by the development seed

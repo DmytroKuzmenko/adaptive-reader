@@ -1,0 +1,14 @@
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1765400000,"model":"gpt-fixture-2026","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1765400000,"model":"gpt-fixture-2026","choices":[{"index":0,"delta":{"content":"{\"headword\":\"gehen\",\"partOfSpeech\":\"verb\","},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1765400000,"model":"gpt-fixture-2026","choices":[{"index":0,"delta":{"content":"\"meaningInContext\":\"шёл, направлялся\",\"translation\":\"шёл\","},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1765400000,"model":"gpt-fixture-2026","choices":[{"index":0,"delta":{"content":"\"targetLanguageExplanation\":\"Er bewegte sich zu Fuß.\",\"grammarNote\":\"Präteritum von gehen\"}"},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1765400000,"model":"gpt-fixture-2026","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}
+
+data: {"id":"chatcmpl-fixture","object":"chat.completion.chunk","created":1765400000,"model":"gpt-fixture-2026","choices":[],"usage":{"prompt_tokens":214,"completion_tokens":61,"total_tokens":275}}
+
+data: [DONE]
+

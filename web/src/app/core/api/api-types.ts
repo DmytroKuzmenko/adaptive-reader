@@ -14,3 +14,16 @@ export type Me = components['schemas']['MeResponse'];
 export type UpdateSettingsRequest = components['schemas']['UpdateSettingsRequest'];
 export type EncounterMark = components['schemas']['EncounterMarkResponse'];
 export type SaveVocabularyResponse = components['schemas']['SaveVocabularyResponse'];
+export type Explanation = components['schemas']['ExplanationResponse'];
+export type Features = components['schemas']['FeaturesResponse'];
+export type ExplanationKind = 'word' | 'phrase' | 'sentence';
+
+/**
+ * Events of `POST /api/explanations/stream` (MVP_SPEC S12). Server-Sent Events are not described by the OpenAPI
+ * document, so these mirror `ExplanationFieldEvent`, `ExplanationErrorEvent`, and `ExplanationResponse` by hand.
+ */
+export type ExplanationStreamEvent =
+  | { type: 'field'; name: string; value: string | null }
+  | { type: 'reset' }
+  | { type: 'done'; explanation: Explanation }
+  | { type: 'error'; code: string; message: string };

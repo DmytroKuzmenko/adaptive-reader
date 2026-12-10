@@ -154,7 +154,7 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 
 **Alternatives.** A vendor SDK called directly in the adapter (simpler, but OpenAI-only and a second adapter for Ollama). Semantic Kernel (planner, plugins, and memory abstractions the product does not need). Anthropic as the only backend (no speech API, so two vendors from day one).
 
-**Consequences.** D8 stands: one domain interface, one adapter class, a fake in `Core`, selection by configuration. `Microsoft.Extensions.AI` packages are referenced only from `Providers`. Stored `Provider` and `Model` values distinguish OpenAI from Ollama rows. Behaviour differences between backends (structured-output support of the local model) are handled by the adapter's existing validation and retry, and are made visible by the evaluation report.
+**Consequences.** D8 stands: one domain interface, one adapter class, a fake in `Core`, selection by configuration. `Microsoft.Extensions.AI` packages are referenced only from `Providers`. As built (Slice 8), Ollama is reached through its OpenAI-compatible `/v1` endpoint with the same `Microsoft.Extensions.AI.OpenAI` client, so there is no second SDK; the OpenAI SDK's built-in retries are disabled so that the adapter's two-attempt policy is the only one. Stored `Provider` and `Model` values distinguish OpenAI from Ollama rows. Behaviour differences between backends (structured-output support of the local model) are handled by the adapter's existing validation and retry, and are made visible by the evaluation report.
 
 ## D16. OpenTelemetry for provider calls, added with the AI-quality slice
 

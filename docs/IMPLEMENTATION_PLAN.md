@@ -221,7 +221,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 8 ☐ Contextual explanation: structured, streamed, cached
+## Slice 8 ☑ Contextual explanation: structured, streamed, cached
 
 **User-visible outcome.** *Explain* on a word, phrase, or sentence shows a structured explanation in the reader; the fields appear progressively while the model is still writing. The same selection in the same sentence is instant the second time. *Save to Learning* from the explanation prefills headword and note. Sentence selection (long press) is added. Explanations are written in the user's explanation language (S15); the author uses Russian, the demo uses English.
 
@@ -241,6 +241,15 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Provider adapter: request construction (schema, explanation language, context) and response parsing against a stubbed `IChatClient` and recorded fixtures; error mapping for 429/5xx/timeout; exactly two attempts on a transient failure and on invalid JSON, one attempt on a non-transient failure; a retried stream emits `reset` before the second attempt.
 
 **Acceptance criteria.** S12 in full; S9 sentence selection; S15 `features.explanations`. Works end to end against a local Ollama model without any API key.
+
+**Status.** Implemented on branch `slice-8-explanations` (stacked on Slice 7). Notes:
+- `IExplanationProvider` has one method, `StreamAsync` (chunks, `Reset`, `Completed`); `ExplanationService` turns the stream into `field`/`reset`/`done`/`error` events, extracting fields from partial JSON with `Utf8JsonReader` in non-final mode, and the non-streaming endpoint reads the same events. SSE uses .NET 10 `TypedResults.ServerSentEvents`; the client reads it through `HttpClient` download progress so the 401 interceptor still applies.
+- `ChatClientExplanationProvider` (Providers) implements the two-attempt policy around the whole streamed operation with a per-attempt timeout; `OpenAIChatClientFactory` builds the `IChatClient` for OpenAI or for Ollama's OpenAI-compatible endpoint, with the SDK's own retries off. Packages: `Microsoft.Extensions.AI.OpenAI` 11.0.1 (not the 11.1.0 published two days before the slice). Compose gains an `ollama` profile (`ollama/ollama:0.40.17`).
+- Long-press sentence selection is not implemented; the *Sentence* button is (MVP_SPEC S9 explains why).
+- **OpenAI model not chosen yet**: no API key was available while building the slice. The model is plain configuration; choose it when a key exists, and let the Slice 9 evaluation report confirm the choice.
+- Real-model check: the Ollama image needs about 8 GB, too much for the shared verification machine (95 % disk), so a llama.cpp server, which offers the same OpenAI-compatible API with `json_schema` output, ran Qwen2.5-3B-Instruct (Q4_K_M) as `Type=Ollama` behind the production compose stack. Streaming worked end to end (first field after about 4 s, complete after 13–18 s on 8 CPU cores, cached repeat in 37 ms, save prefilled from the explanation). Quality of the 3B model was poor (whole-sentence translations, the German paraphrase written in Russian, an inflected headword); a prompt clarification (explain only the selection, the language of each field) improved focus. This is the motivating example for the Slice 9 evaluation set. The model and images were removed afterwards.
+- Tests: Core 206 (context capping, cache key stability and sensitivity, output validation, partial-field extraction), Api 148 (adapter: chunks/usage/model, request contents, retries on invalid output and on 408/429/503, no retry on 400/401/404, per-attempt timeout, caller cancellation; the real OpenAI client against a stub handler with a recorded stream: request body with `json_schema`, usage from the final chunk, exactly two requests after a 429, Ollama endpoint; endpoints with the fake: cache hit, explanation language and metadata, other document, regenerate, sentence kind, deletion cascade, validation codes, provider failure 503 with nothing stored, stream order, cached stream, error stream, features), web 98 (SSE parser, sheet streaming/reset/done/error/retry/regenerate/prefill/sentence/feature off).
+- New error codes: `invalid_kind`, `invalid_selection`, `selection_not_in_sentence`, `sentence_text_mismatch`, `explanation_unavailable`.
 
 **Depends on.** Slice 7.
 

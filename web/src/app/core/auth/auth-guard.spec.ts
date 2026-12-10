@@ -21,7 +21,7 @@ function setup() {
 describe('authGuard', () => {
   it('passes without a request when the session is known', () => {
     const { run, http, session } = setup();
-    session.set({ id: 'u', explanationLanguage: 'en' });
+    session.set({ id: 'u', explanationLanguage: 'en', features: { explanations: true, speech: false } });
 
     expect(run()).toBe(true);
     http.expectNone('/api/me');

@@ -30,6 +30,10 @@ services:
     environment: &app-environment
       ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-adaptive_reader};Username=${POSTGRES_USER:-adaptive_reader};Password=${POSTGRES_PASSWORD:-adaptive_reader_dev}
       Auth__Password: ${AUTH_PASSWORD:-}
+      Providers__Explanation__Type: ${EXPLANATION_PROVIDER:-Fake}
+      Providers__Explanation__Model: ${EXPLANATION_MODEL:-}
+      Providers__Explanation__ApiKey: ${EXPLANATION_API_KEY:-}
+      Providers__Explanation__BaseUrl: ${EXPLANATION_BASE_URL:-}
       # The reverse proxy on the host reaches the app through the Docker bridge, whose address is in one of these
       # private ranges; its X-Forwarded-For/-Proto headers are trusted. Safe because the port is bound to 127.0.0.1.
       ReverseProxy__KnownNetworks__0: ${TRUSTED_PROXY_NETWORKS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
@@ -50,6 +54,19 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Optional local model for explanations without an API key (DECISIONS D15). Start it, pull a model once, and set
+  # Providers:Explanation:Type=Ollama (README, "Explanations"). The API on the host reaches it at localhost:11434;
+  # the `app` container would use http://ollama:11434/v1.
+  ollama:
+    profiles: [ollama]
+    image: ollama/ollama:0.40.17
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${OLLAMA_PORT:-11434}:11434"
+    volumes:
+      - ollama-models:/root/.ollama
+
 volumes:
   postgres-data:
   app-keys:
+  ollama-models:
