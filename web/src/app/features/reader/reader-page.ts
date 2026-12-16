@@ -1,5 +1,5 @@
 import { Component, DestroyRef, afterRenderEffect, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { MatBottomSheet } from '@angular/material/bottom-sheet';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -10,7 +10,7 @@ import { MatListModule } from '@angular/material/list';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { filter, of, switchMap } from 'rxjs';
 import { EncounterMark } from '../../core/api/api-types';
 import { VocabularyApi } from '../../core/api/vocabulary-api';
@@ -62,6 +62,9 @@ export class ReaderPage {
   private readonly snackBar = inject(MatSnackBar);
   private readonly session = inject(Session);
   protected readonly fontSize = inject(FontSizeSetting);
+
+  /** `#<sentenceId>` from a link such as the vocabulary page's *Open in reader* (MVP_SPEC S11). */
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment);
 
   /** Route parameters (bound through `withComponentInputBinding`). */
   readonly documentId = input.required<string>();
@@ -186,8 +189,16 @@ export class ReaderPage {
           ? root.querySelector<HTMLElement>(`[data-sentence-id="${CSS.escape(saved.sentenceId)}"]`)
           : null;
 
+      // A link to a sentence wins over the saved position: the user asked to see that sentence.
+      const jump = untracked(() => this.fragment());
+      const jumpElement = jump ? root.querySelector<HTMLElement>(`[data-sentence-id="${CSS.escape(jump)}"]`) : null;
+
       let target = section.sentences[0].id;
-      if (savedElement && saved) {
+      if (jumpElement && jump) {
+        target = jump;
+        jumpElement.scrollIntoView?.({ block: 'center' });
+        jumpElement.classList.add('jump');
+      } else if (savedElement && saved) {
         target = saved.sentenceId;
         savedElement.scrollIntoView?.({ block: 'start' });
       } else {
@@ -221,8 +232,11 @@ export class ReaderPage {
     if (word) this.openActions(word);
   }
 
-  protected isSaved(selection: ReaderSelection): boolean {
-    return (this.surfaceForms().get(selection.sentenceId) ?? []).includes(selection.text);
+  /** The vocabulary item saved with exactly this surface form from this sentence (MVP_SPEC S9). */
+  protected savedItemId(selection: ReaderSelection): string | undefined {
+    return [...(this.current()?.encounters ?? []), ...this.addedMarks()].find(
+      (m) => m.sentenceId === selection.sentenceId && m.surfaceForm === selection.text,
+    )?.vocabularyItemId;
   }
 
   private openActions(selection: ReaderSelection): void {
@@ -237,7 +251,7 @@ export class ReaderPage {
           sentenceText,
           text: selection.text,
           kind: selection.kind,
-          saved: this.isSaved(selection),
+          savedItemId: this.savedItemId(selection),
           canSave: HAS_LETTER.test(selection.text),
           explanations: this.session.me()?.features.explanations ?? false,
           targetLanguage: this.doc()?.language ?? 'en',
@@ -246,7 +260,10 @@ export class ReaderPage {
       .afterDismissed()
       .subscribe((result) => {
         if (result?.action === 'save') this.save(selection, result);
-        else this.selected.set(undefined);
+        else {
+          this.selected.set(undefined);
+          if (result?.action === 'open') void this.router.navigate(['/vocabulary', result.itemId]);
+        }
       });
   }
 
@@ -254,7 +271,7 @@ export class ReaderPage {
     return this.current()?.sentences.find((s) => s.id === sentenceId)?.text ?? '';
   }
 
-  private save(selection: ReaderSelection, prefill: SelectionSheetResult): void {
+  private save(selection: ReaderSelection, prefill: { headword?: string; note?: string }): void {
     const language = this.doc()?.language ?? '';
     const sentenceText = this.sentenceText(selection.sentenceId);
     this.dialog

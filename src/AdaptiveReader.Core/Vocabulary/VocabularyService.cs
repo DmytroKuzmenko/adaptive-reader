@@ -12,6 +12,21 @@ public sealed record SaveVocabularyCommand(
     Guid SentenceId,
     string? Note);
 
+public enum UpdateVocabularyError
+{
+    ItemNotFound,
+    InvalidHeadword,
+    HeadwordTaken,
+}
+
+public sealed class UpdateVocabularyException(UpdateVocabularyError error, string message, Guid? existingItemId = null) : Exception(message)
+{
+    public UpdateVocabularyError Error { get; } = error;
+
+    /// <summary>For <see cref="UpdateVocabularyError.HeadwordTaken"/>: the item that already has the headword.</summary>
+    public Guid? ExistingItemId { get; } = existingItemId;
+}
+
 public enum SaveVocabularyError
 {
     InvalidHeadword,
@@ -164,5 +179,62 @@ public sealed class VocabularyService(AppDbContext db)
 
         var count = await db.WordEncounters.CountAsync(e => e.VocabularyItemId == item.Id, ct);
         return new SaveVocabularyResult(item, encounter, count, created);
+    }
+
+    /// <summary>
+    /// MVP_SPEC S11: change status and/or headword. A headword that another item of the same language already has is
+    /// refused; there is no automatic merge in the MVP.
+    /// </summary>
+    /// <exception cref="UpdateVocabularyException">The item does not belong to the user, or the change is invalid.</exception>
+    public async Task<VocabularyItem> UpdateAsync(Guid userId, Guid itemId, VocabularyStatus? status, string? headword, CancellationToken ct)
+    {
+        var item = await db.VocabularyItems.SingleOrDefaultAsync(i => i.Id == itemId && i.UserId == userId, ct)
+            ?? throw new UpdateVocabularyException(UpdateVocabularyError.ItemNotFound, "Vocabulary item not found.");
+
+        if (headword is not null)
+        {
+            var cleaned = HeadwordNormalizer.Clean(headword);
+            if (!HeadwordNormalizer.IsValidHeadword(cleaned))
+            {
+                throw new UpdateVocabularyException(
+                    UpdateVocabularyError.InvalidHeadword,
+                    $"The headword must have 1–{HeadwordNormalizer.MaxLength} characters and contain a letter.");
+            }
+
+            var normalized = HeadwordNormalizer.Normalize(cleaned);
+            var existing = await db.VocabularyItems
+                .Where(i => i.UserId == userId && i.Language == item.Language && i.NormalizedHeadword == normalized && i.Id != item.Id)
+                .Select(i => (Guid?)i.Id)
+                .FirstOrDefaultAsync(ct);
+            if (existing is not null)
+            {
+                throw new UpdateVocabularyException(
+                    UpdateVocabularyError.HeadwordTaken,
+                    $"“{cleaned}” is already in your vocabulary. Delete one of the two items or keep both headwords different.",
+                    existing);
+            }
+
+            // A casing-only change keeps the identity and just changes how it is shown.
+            item.Headword = cleaned;
+            item.NormalizedHeadword = normalized;
+        }
+
+        if (status is not null)
+        {
+            item.Status = status.Value;
+        }
+
+        item.UpdatedAt = DateTimeOffset.UtcNow;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            // A concurrent change took the headword between the check and the save.
+            throw new UpdateVocabularyException(UpdateVocabularyError.HeadwordTaken, "The headword is already in your vocabulary.");
+        }
+
+        return item;
     }
 }

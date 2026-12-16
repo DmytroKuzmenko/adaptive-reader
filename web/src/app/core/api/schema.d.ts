@@ -187,13 +187,45 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["ListVocabulary"];
         put?: never;
         post: operations["SaveVocabulary"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/vocabulary/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetVocabularyItem"];
+        put?: never;
+        post?: never;
+        delete: operations["DeleteVocabularyItem"];
+        options?: never;
+        head?: never;
+        patch: operations["UpdateVocabularyItem"];
+        trace?: never;
+    };
+    "/api/vocabulary/{id}/encounters/{encounterId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DeleteEncounter"];
+        options?: never;
+        head?: never;
+        patch: operations["UpdateEncounter"];
         trace?: never;
     };
     "/api/explanations": {
@@ -303,6 +335,22 @@ export interface components {
             surfaceForm: string;
             /** Format: uuid */
             vocabularyItemId: string;
+        };
+        EncounterResponse: {
+            /** Format: uuid */
+            id: string;
+            surfaceForm: string;
+            sentenceText: string;
+            documentTitle: string;
+            note: null | string;
+            /** Format: uuid */
+            sentenceId: null | string;
+            /** Format: uuid */
+            documentId: null | string;
+            /** Format: uuid */
+            sectionId: null | string;
+            /** Format: date-time */
+            createdAt: string;
         };
         ExplainRequest: {
             /** Format: uuid */
@@ -433,8 +481,27 @@ export interface components {
         UpdateDocumentRequest: {
             title: null | string;
         };
+        UpdateEncounterRequest: {
+            note: null | string;
+        };
         UpdateSettingsRequest: {
             explanationLanguage: null | string;
+        };
+        UpdateVocabularyItemRequest: {
+            status: null | string;
+            headword: null | string;
+        };
+        VocabularyItemResponse: {
+            /** Format: uuid */
+            id: string;
+            headword: string;
+            language: string;
+            status: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+            encounters: components["schemas"]["EncounterResponse"][];
         };
         VocabularyItemSummaryResponse: {
             /** Format: uuid */
@@ -444,6 +511,28 @@ export interface components {
             status: string;
             /** Format: int32 */
             encounterCount: number;
+        };
+        VocabularyListItemResponse: {
+            /** Format: uuid */
+            id: string;
+            headword: string;
+            language: string;
+            status: string;
+            /** Format: int32 */
+            encounterCount: number;
+            /** Format: date-time */
+            createdAt: string;
+            latestNote: null | string;
+            latestSentenceText: null | string;
+        };
+        VocabularyPageResponse: {
+            items: components["schemas"]["VocabularyListItemResponse"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            total: number;
         };
     };
     responses: never;
@@ -936,6 +1025,41 @@ export interface operations {
             };
         };
     };
+    ListVocabulary: {
+        parameters: {
+            query?: {
+                language?: string;
+                status?: string;
+                search?: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyPageResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     SaveVocabulary: {
         parameters: {
             query?: never;
@@ -965,6 +1089,194 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SaveVocabularyResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetVocabularyItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyItemResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteVocabularyItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateVocabularyItem: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateVocabularyItemRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VocabularyItemResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteEncounter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                encounterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateEncounter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                encounterId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateEncounterRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EncounterResponse"];
                 };
             };
             /** @description Bad Request */

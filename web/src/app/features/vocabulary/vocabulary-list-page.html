@@ -1,0 +1,68 @@
+<mat-toolbar class="bar">
+  <a mat-icon-button routerLink="/library" aria-label="Back to library"><mat-icon>arrow_back</mat-icon></a>
+  <span class="title">Vocabulary</span>
+  <span class="count">{{ total() }}</span>
+</mat-toolbar>
+
+@if (loading()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading vocabulary" />
+}
+
+<main class="content">
+  <div class="filters">
+    <mat-form-field class="search" subscriptSizing="dynamic">
+      <mat-label>Search</mat-label>
+      <mat-icon matPrefix>search</mat-icon>
+      <input matInput type="search" autocomplete="off" (input)="onSearch($any($event.target).value)" />
+    </mat-form-field>
+    <mat-button-toggle-group [value]="language()" (change)="setLanguage($event.value)" aria-label="Language" hideSingleSelectionIndicator>
+      <mat-button-toggle value="">All</mat-button-toggle>
+      <mat-button-toggle value="de">Deutsch</mat-button-toggle>
+      <mat-button-toggle value="en">English</mat-button-toggle>
+    </mat-button-toggle-group>
+    <mat-button-toggle-group [value]="status()" (change)="setStatus($event.value)" aria-label="Status" hideSingleSelectionIndicator>
+      <mat-button-toggle value="">Any</mat-button-toggle>
+      <mat-button-toggle value="Learning">Learning</mat-button-toggle>
+      <mat-button-toggle value="Known">Known</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  @if (error(); as message) {
+    <section class="state" role="alert">
+      <p>{{ message }}</p>
+      <button mat-flat-button type="button" (click)="reload()">Try again</button>
+    </section>
+  } @else if (!loading() && items().length === 0) {
+    <section class="state">
+      <p>Nothing here yet. Tap a word while reading and choose <strong>Save to Learning</strong>.</p>
+    </section>
+  } @else {
+    <ul class="items">
+      @for (item of items(); track item.id) {
+        <li>
+          <a class="item" [routerLink]="['/vocabulary', item.id]">
+            <span class="headword">
+              {{ item.headword }}
+              <span class="lang">{{ languageLabel(item.language) }}</span>
+              @if (item.status === 'Known') {
+                <span class="known">Known</span>
+              }
+            </span>
+            @if (item.latestNote) {
+              <span class="note">{{ item.latestNote }}</span>
+            }
+            @if (item.latestSentenceText) {
+              <span class="sentence">{{ item.latestSentenceText }}</span>
+            }
+            <span class="meta">{{ item.encounterCount }} {{ item.encounterCount === 1 ? 'encounter' : 'encounters' }}</span>
+          </a>
+        </li>
+      }
+    </ul>
+    @if (items().length < total()) {
+      <div class="more">
+        <button mat-stroked-button type="button" [disabled]="loading()" (click)="loadMore()">Load more</button>
+      </div>
+    }
+  }
+</main>

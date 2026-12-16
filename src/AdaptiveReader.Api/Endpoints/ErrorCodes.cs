@@ -38,6 +38,11 @@ public static class ErrorCodes
     public const string SentenceTextMismatch = "sentence_text_mismatch";
     public const string ExplanationUnavailable = "explanation_unavailable";
     public const string InvalidMonth = "invalid_month";
+    public const string InvalidPaging = "invalid_paging";
+    public const string InvalidStatus = "invalid_status";
+    public const string VocabularyItemNotFound = "vocabulary_item_not_found";
+    public const string EncounterNotFound = "encounter_not_found";
+    public const string HeadwordTaken = "headword_taken";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -72,6 +77,23 @@ internal static class Problems
 
     public static IResult SentenceNotFound() =>
         NotFound("Sentence not found.", ErrorCodes.SentenceNotFound);
+
+    public static IResult VocabularyItemNotFound() =>
+        NotFound("Vocabulary item not found.", ErrorCodes.VocabularyItemNotFound);
+
+    public static IResult EncounterNotFound() =>
+        NotFound("Encounter not found.", ErrorCodes.EncounterNotFound);
+
+    /// <summary>409 carrying the id of the item that already has the headword (MVP_SPEC S11).</summary>
+    public static IResult HeadwordTaken(string title, Guid? existingItemId) =>
+        Results.Problem(
+            title: title,
+            statusCode: StatusCodes.Status409Conflict,
+            extensions: new Dictionary<string, object?>
+            {
+                ["code"] = ErrorCodes.HeadwordTaken,
+                ["vocabularyItemId"] = existingItemId,
+            });
 
     public static IResult SectionNotFound() =>
         NotFound("Section not found.", ErrorCodes.SectionNotFound);

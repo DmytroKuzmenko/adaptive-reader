@@ -28,3 +28,8 @@ export type ExplanationStreamEvent =
   | { type: 'done'; explanation: Explanation }
   | { type: 'error'; code: string; message: string };
 export type AiUsage = components['schemas']['AiUsageResponse'];
+export type VocabularyListItem = components['schemas']['VocabularyListItemResponse'];
+export type VocabularyPage = components['schemas']['VocabularyPageResponse'];
+export type VocabularyItem = components['schemas']['VocabularyItemResponse'];
+export type Encounter = components['schemas']['EncounterResponse'];
+export type VocabularyStatus = 'Learning' | 'Known';
