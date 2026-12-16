@@ -1,10 +1,11 @@
 using System.Text.Json;
 using AdaptiveReader.Core.Explanations;
+using AdaptiveReader.Providers.Explanations;
 using Microsoft.Extensions.AI;
 
 namespace AdaptiveReader.Evals;
 
-public sealed record JudgeVerdict(int? Score, string Reason, int? InputTokens = null, int? OutputTokens = null, string? Model = null);
+public sealed record JudgeVerdict(int? Score, string Reason, int? InputTokens = null, int? OutputTokens = null, string? Model = null, decimal? CostUsd = null);
 
 public interface IJudge
 {
@@ -69,15 +70,16 @@ public sealed class ChatJudge(IChatClient chat, string model) : IJudge
 
         var input = (int?)response.Usage?.InputTokenCount;
         var output = (int?)response.Usage?.OutputTokenCount;
+        var cost = OpenRouter.ReportedCost(response.RawRepresentation);
         try
         {
             using var json = JsonDocument.Parse(response.Text);
             var score = json.RootElement.GetProperty("score").GetInt32();
-            return new JudgeVerdict(score is >= 1 and <= 5 ? score : null, json.RootElement.GetProperty("reason").GetString() ?? string.Empty, input, output, response.ModelId ?? model);
+            return new JudgeVerdict(score is >= 1 and <= 5 ? score : null, json.RootElement.GetProperty("reason").GetString() ?? string.Empty, input, output, response.ModelId ?? model, cost);
         }
         catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException)
         {
-            return new JudgeVerdict(null, "judge output unreadable", input, output, response.ModelId ?? model);
+            return new JudgeVerdict(null, "judge output unreadable", input, output, response.ModelId ?? model, cost);
         }
     }
 }

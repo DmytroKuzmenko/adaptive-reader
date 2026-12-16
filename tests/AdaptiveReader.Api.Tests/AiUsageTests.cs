@@ -170,6 +170,41 @@ public sealed class AiUsageTests(ApiFixture fixture) : IAsyncLifetime
         Assert.NotNull(mine[0].GetTagItem("gen_ai.usage.input_tokens"));
     }
 
+    [Fact]
+    public async Task A_cost_reported_by_the_provider_wins_over_the_price_table()
+    {
+        var (client, _) = await NewUserAsync();
+        var section = await ImportAsync(client);
+        var reporting = fixture.CreateClient(fixture.Factory.WithWebHostBuilder(b => b.ConfigureServices(s =>
+        {
+            s.AddScoped<ICurrentUser>(_ => new FixedUser(_users[0]));
+            s.AddSingleton<IExplanationProvider, CostReportingProvider>();
+        })));
+
+        var explanation = (await (await reporting.PostAsJsonAsync("/api/explanations", new { sentenceId = section.Sentences[0].Id, selectedText = "Hund", kind = "word" }))
+            .Content.ReadFromJsonAsync<ExplanationResponse>())!;
+
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        var row = await scope.ServiceProvider.GetRequiredService<AppDbContext>().GeneratedExplanations.SingleAsync(e => e.Id == explanation.Id);
+        Assert.Equal(0.0042m, row.EstimatedCostUsd);
+    }
+
+    /// <summary>Answers like the fake, but with a provider-reported cost, as OpenRouter does.</summary>
+    private sealed class CostReportingProvider : IExplanationProvider
+    {
+        private readonly FakeExplanationProvider _fake = new();
+
+        public async IAsyncEnumerable<ExplanationStreamItem> StreamAsync(ExplanationRequest request, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await foreach (var item in _fake.StreamAsync(request, ct))
+            {
+                yield return item is ExplanationStreamItem.Completed completed
+                    ? new ExplanationStreamItem.Completed(completed.Result with { CostUsd = 0.0042m })
+                    : item;
+            }
+        }
+    }
+
     private sealed class FixedUser(Guid id) : ICurrentUser
     {
         public Guid Id => id;

@@ -27,15 +27,15 @@ The file's SHA-256 is printed in every report, so two reports are comparable onl
 # Without a model: proves the pipeline (CI does this on every push). Fake answers fail most checks by design.
 dotnet run --project evals/AdaptiveReader.Evals -- --provider fake --out /tmp/fake-report.md
 
-# With a paid model. The key comes from the environment only.
-export OPENAI_API_KEY=...
-dotnet run --project evals/AdaptiveReader.Evals -- --provider openai --model <model id> [--judge-model <model id>] [--limit 5]
+# With paid models through OpenRouter (DECISIONS D19). The key comes from the environment only.
+export OPENROUTER_API_KEY=...
+dotnet run --project evals/AdaptiveReader.Evals -- --provider openrouter --model <vendor/model> [--judge-model <vendor/model>] [--limit 5]
 ```
 
-Without `--out` the report goes to `evals/reports/<date>-<model>.md`. Commit reports that matter (a new model, a new prompt version). On GitHub, the *Evaluate explanations* workflow (`.github/workflows/evals.yml`, manual) does the same with the repository secret `OPENAI_API_KEY` and uploads the report as an artifact.
+Without `--out` the report goes to `evals/reports/<date>-<model>.md`. Commit reports that matter (a new model, a new prompt version). On GitHub, the *Evaluate explanations* workflow (`.github/workflows/evals.yml`, manual) does the same with the repository secret `OPENROUTER_API_KEY` and uploads the report as an artifact.
 
-**Cost.** Each case is one explanation call plus one judge call, roughly a few hundred tokens each. Prices are not hard-coded: add the model's input and output price per million tokens from the vendor's price page to `Providers:Pricing:Models` in `src/AdaptiveReader.Api/appsettings.json` (the application uses the same table). Without a price the report says "unknown" instead of guessing.
+**Cost.** Each case is one explanation call plus one judge call, roughly a few hundred tokens each (88 requests per full run, so OpenRouter's free daily limit is not enough; paid models are used anyway). With OpenRouter the report uses the cost it returns for every call. For `--provider openai`, prices come from `Providers:Pricing:Models` in `src/AdaptiveReader.Api/appsettings.json` (the application uses the same table); without a price the report says "unknown" instead of guessing.
 
 ## Reports
 
-See [reports/](reports/). No real-model report exists yet: it needs the author's API key (DECISIONS D18).
+See [reports/](reports/). No real-model report exists yet: it needs the author's OpenRouter key (DECISIONS D18, D19).

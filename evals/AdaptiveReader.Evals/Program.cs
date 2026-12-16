@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 // Usage (from the repository root, see evals/README.md):
 //   dotnet run --project evals/AdaptiveReader.Evals -- --provider fake --out /tmp/report.md
-//   OPENAI_API_KEY=... dotnet run --project evals/AdaptiveReader.Evals -- --provider openai --model <id> [--judge-model <id>]
+//   OPENROUTER_API_KEY=... dotnet run --project evals/AdaptiveReader.Evals -- --provider openrouter --model <vendor/model> [--judge-model <vendor/model>]
 var options = Arguments.Parse(args);
 var root = Arguments.FindRepositoryRoot();
 var dataset = Dataset.Load(Path.Combine(root, options.GetValueOrDefault("dataset", "evals/datasets/explanations.jsonl")));
@@ -34,27 +34,30 @@ switch (providerName)
         judge = new FakeJudge();
         model = FakeExplanationProvider.ModelName;
         break;
-    case "openai":
-        var key = Environment.GetEnvironmentVariable("OPENAI_API_KEY");
+    case "openrouter" or "openai":
+        // Keys come from the environment only (never the command line or a file).
+        var keyVariable = providerName == "openrouter" ? "OPENROUTER_API_KEY" : "OPENAI_API_KEY";
+        var key = Environment.GetEnvironmentVariable(keyVariable);
         if (string.IsNullOrWhiteSpace(key))
         {
-            Console.Error.WriteLine("Set OPENAI_API_KEY (never pass a key on the command line or commit it).");
+            Console.Error.WriteLine($"Set {keyVariable}.");
             return 2;
         }
 
-        model = options.GetValueOrDefault("model") ?? throw new ArgumentException("--model is required for openai.");
-        var explanationOptions = new ExplanationOptions { Type = "OpenAI", ApiKey = key, Model = model, TimeoutSeconds = 60 };
+        model = options.GetValueOrDefault("model") ?? throw new ArgumentException($"--model is required for {providerName}.");
+        var type = providerName == "openrouter" ? "OpenRouter" : "OpenAI";
+        ExplanationOptions ClientOptions(string id) => new() { Type = type, ApiKey = key, Model = id, TimeoutSeconds = 60 };
+        var explanationOptions = ClientOptions(model);
         provider = new ChatClientExplanationProvider(
             OpenAIChatClientFactory.Create(explanationOptions),
             explanationOptions,
             NullLogger<ChatClientExplanationProvider>.Instance);
-        var judgeModel = options.GetValueOrDefault("judge-model", model);
         // The client is bound to its model, so the judge gets its own client.
-        var judgeOptions = new ExplanationOptions { Type = "OpenAI", ApiKey = key, Model = judgeModel, TimeoutSeconds = 60 };
-        judge = new ChatJudge(OpenAIChatClientFactory.Create(judgeOptions), judgeModel);
+        var judgeModel = options.GetValueOrDefault("judge-model", model);
+        judge = new ChatJudge(OpenAIChatClientFactory.Create(ClientOptions(judgeModel)), judgeModel);
         break;
     default:
-        Console.Error.WriteLine("--provider must be fake or openai.");
+        Console.Error.WriteLine("--provider must be fake, openrouter, or openai.");
         return 2;
 }
 

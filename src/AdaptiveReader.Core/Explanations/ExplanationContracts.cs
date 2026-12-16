@@ -28,12 +28,14 @@ public sealed record ExplanationRequest(
     ExplanationContext Context,
     string PromptVersion);
 
+/// <param name="CostUsd">The cost the provider reported for this call, when it reports one (OpenRouter does).</param>
 public sealed record ExplanationResult(
     ExplanationContent Content,
     string Provider,
     string Model,
     int? InputTokens,
-    int? OutputTokens);
+    int? OutputTokens,
+    decimal? CostUsd = null);
 
 /// <summary>What a provider stream yields: raw output, a restart marker, and finally one validated result.</summary>
 public abstract record ExplanationStreamItem

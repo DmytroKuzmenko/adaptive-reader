@@ -247,7 +247,8 @@ public sealed class ExplanationService(
             InputTokens = result.InputTokens,
             OutputTokens = result.OutputTokens,
             LatencyMs = (int)watch.ElapsedMilliseconds,
-            EstimatedCostUsd = pricing.Estimate(result.Model, result.InputTokens, result.OutputTokens),
+            // The provider's own figure when it reports one; otherwise an estimate from the price table (D16, D19).
+            EstimatedCostUsd = result.CostUsd ?? pricing.Estimate(result.Model, result.InputTokens, result.OutputTokens),
             CreatedAt = DateTimeOffset.UtcNow,
         };
         db.GeneratedExplanations.Add(row);

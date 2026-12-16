@@ -260,9 +260,9 @@ app.Run();
 
 static string? ValidateExplanationOptions(ExplanationOptions options)
 {
-    if (options.Type is not ("Fake" or "OpenAI"))
+    if (options.Type is not ("Fake" or "OpenRouter" or "OpenAI"))
     {
-        return "Type must be Fake or OpenAI.";
+        return "Type must be Fake, OpenRouter, or OpenAI.";
     }
 
     if (options.TimeoutSeconds is < 1 or > 120)
@@ -275,8 +275,8 @@ static string? ValidateExplanationOptions(ExplanationOptions options)
         return "Model is required for a real provider.";
     }
 
-    return options.Type == "OpenAI" && string.IsNullOrWhiteSpace(options.ApiKey)
-        ? "ApiKey is required for OpenAI (dotnet user-secrets or the Providers__Explanation__ApiKey variable)."
+    return !options.IsFake && string.IsNullOrWhiteSpace(options.ApiKey)
+        ? $"ApiKey is required for {options.Type} (dotnet user-secrets or the Providers__Explanation__ApiKey variable)."
         : null;
 }
 

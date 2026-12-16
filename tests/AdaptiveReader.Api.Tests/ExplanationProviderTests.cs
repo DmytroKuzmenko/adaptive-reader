@@ -254,6 +254,64 @@ public class ExplanationProviderTests
         Assert.DoesNotContain(span.Tags, t => t.Value?.Contains("Er ging nach Hause", StringComparison.Ordinal) == true);
     }
 
+    // --- OpenRouter (DECISIONS D19) ----------------------------------------------------------------------------------
+
+    private static ExplanationOptions OpenRouterOptions(bool zdr = false) =>
+        new() { Type = "OpenRouter", ApiKey = "or-key", Model = "deepseek/deepseek-v4.1-flash-1214", ZeroDataRetention = zdr };
+
+    [Fact]
+    public async Task OpenRouter_requests_go_to_openrouter_with_routing_preferences_and_the_schema()
+    {
+        var handler = new StubHandler(_ => Sse(Fixture("openrouter-explanation-stream.txt")));
+        var chat = OpenAIChatClientFactory.Create(OpenRouterOptions(), new HttpClient(handler));
+
+        await RunAsync(chat, OpenRouterOptions());
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal("https://openrouter.ai/api/v1/chat/completions", request.Uri.ToString());
+        Assert.Equal("Bearer or-key", request.Authorization);
+        using var body = JsonDocument.Parse(request.Body);
+        var root = body.RootElement;
+        Assert.Equal("deepseek/deepseek-v4.1-flash-1214", root.GetProperty("model").GetString());
+        Assert.Equal("json_schema", root.GetProperty("response_format").GetProperty("type").GetString());
+        var provider = root.GetProperty("provider");
+        Assert.True(provider.GetProperty("require_parameters").GetBoolean());
+        Assert.Equal("deny", provider.GetProperty("data_collection").GetString());
+        Assert.False(provider.TryGetProperty("zdr", out _));
+    }
+
+    [Fact]
+    public async Task Zero_data_retention_is_requested_when_configured()
+    {
+        var handler = new StubHandler(_ => Sse(Fixture("openrouter-explanation-stream.txt")));
+
+        await RunAsync(OpenAIChatClientFactory.Create(OpenRouterOptions(zdr: true), new HttpClient(handler)), OpenRouterOptions(zdr: true));
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        Assert.True(body.RootElement.GetProperty("provider").GetProperty("zdr").GetBoolean());
+    }
+
+    [Fact]
+    public async Task The_cost_openrouter_reports_is_part_of_the_result()
+    {
+        var chat = OpenAIChatClientFactory.Create(OpenRouterOptions(), new HttpClient(new StubHandler(_ => Sse(Fixture("openrouter-explanation-stream.txt")))));
+
+        var items = await RunAsync(chat, OpenRouterOptions());
+
+        var result = Assert.IsType<ExplanationStreamItem.Completed>(items[^1]).Result;
+        Assert.Equal(("openrouter", "deepseek/deepseek-v4.1-flash-1214", 0.0000875m), (result.Provider, result.Model, result.CostUsd));
+    }
+
+    [Fact]
+    public async Task Openai_reports_no_cost_so_the_price_table_decides()
+    {
+        var chat = OpenAIChatClientFactory.Create(Options(), new HttpClient(new StubHandler(_ => Sse(Fixture("openai-explanation-stream.txt")))));
+
+        var items = await RunAsync(chat);
+
+        Assert.Null(Assert.IsType<ExplanationStreamItem.Completed>(items[^1]).Result.CostUsd);
+    }
+
     private sealed record CapturedRequest(Uri Uri, string? Authorization, string Body);
 
     private sealed class StubHandler(Func<int, HttpResponseMessage> respond) : HttpMessageHandler

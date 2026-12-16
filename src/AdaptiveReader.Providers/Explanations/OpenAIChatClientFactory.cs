@@ -7,7 +7,7 @@ using OpenAI.Chat;
 
 namespace AdaptiveReader.Providers.Explanations;
 
-/// <summary>Builds the OpenAI <see cref="IChatClient"/> for the explanation adapter.</summary>
+/// <summary>Builds the <see cref="IChatClient"/> for OpenRouter or OpenAI (both speak the OpenAI API).</summary>
 public static class OpenAIChatClientFactory
 {
     /// <param name="httpClient">Only for tests: a client with a stub handler.</param>
@@ -24,9 +24,15 @@ public static class OpenAIChatClientFactory
             NetworkTimeout = TimeSpan.FromSeconds(options.TimeoutSeconds + 10),
         };
 
-        if (!string.IsNullOrWhiteSpace(options.BaseUrl))
+        var baseUrl = !string.IsNullOrWhiteSpace(options.BaseUrl) ? options.BaseUrl : options.IsOpenRouter ? OpenRouter.DefaultBaseUrl : null;
+        if (baseUrl is not null)
         {
-            clientOptions.Endpoint = new Uri(options.BaseUrl);
+            clientOptions.Endpoint = new Uri(baseUrl);
+        }
+
+        if (options.IsOpenRouter)
+        {
+            clientOptions.AddPolicy(new OpenRouter.RoutingPolicy(options.ZeroDataRetention), PipelinePosition.PerCall);
         }
 
         if (httpClient is not null)

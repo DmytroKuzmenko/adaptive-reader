@@ -79,7 +79,8 @@ public sealed class EvalRunner(IExplanationProvider provider, IJudge judge, Pric
             checks,
             verdict,
             watch.ElapsedMilliseconds,
-            result is null ? null : pricing.Estimate(result.Model, result.InputTokens, result.OutputTokens),
-            verdict?.Model is { } judgeModel ? pricing.Estimate(judgeModel, verdict.InputTokens, verdict.OutputTokens) : null);
+            // Provider-reported cost first (OpenRouter), then the price table (D16, D19).
+            result is null ? null : result.CostUsd ?? pricing.Estimate(result.Model, result.InputTokens, result.OutputTokens),
+            verdict?.CostUsd ?? (verdict?.Model is { } judgeModel ? pricing.Estimate(judgeModel, verdict.InputTokens, verdict.OutputTokens) : null));
     }
 }
