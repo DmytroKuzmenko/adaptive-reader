@@ -320,7 +320,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 11 ☐ Pronunciation
+## Slice 11 ◐ Pronunciation
 
 **User-visible outcome.** *Listen* plays the selected word, phrase, or sentence at normal or slow speed. Repeated playback is instant.
 
@@ -340,6 +340,14 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Provider adapter: request and error mapping with fixtures; at most two attempts on transient failure.
 
 **Acceptance criteria.** S13 in full. **The MVP is functionally complete after this slice.**
+
+**Status (2026-12-16).** Implemented and verified with the fake; the live Soniox check and the choice of German and English voices wait for the author's Soniox key (D19), so the slice stays ◐ until then. Notes:
+- `SonioxSpeechProvider` was written from the REST reference (`POST /tts`, request fields, error statuses and `error_type`, `tts-rt-v2`) and tested against a stub handler; it has not called the real service yet. Voices are required configuration because the documentation lists no recommended German voices.
+- Usage: clips record who caused them and their latency, cache hits go to `ai_cache_hits` (`speech`), and the usage page shows characters for speech with an unknown cost (Soniox bills audio tokens and does not report them per request). Migration `AddAudioClips`.
+- The fake returns ten silent MPEG-1 Layer III frames; Chromium decoded them (0.26 s) and `play()` resolved at 1.0 and 0.7 on the compose stack, with one `POST` for two plays.
+- Tests: Core 223 (key normalisation, the fake's frames), Api 219 (generate once, whitespace and casing, metadata, validation, 404/401, provider failure 503 with nothing stored, concurrent requests, usage row, features; Soniox request body, retries on 408/429/500/503, network error and timeout, single request on 400/401/402/403, two failures, 200 without MP3; startup validation), web 126 (player cache, speed, pitch, stop, errors, key normalisation; Listen visibility, loading, sentence text, error, stop on close; speech row in usage).
+- New error codes: `invalid_text`, `speech_unavailable`, `clip_not_found`.
+- To finish: set `Providers:Speech:Type=Soniox`, the key, and `Voices:de` / `Voices:en` after listening to a few voices on German and English sentences from the author's books.
 
 **Depends on.** Slice 10.
 

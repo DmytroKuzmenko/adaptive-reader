@@ -4,6 +4,16 @@
   @if (data.explanations && state().status === 'idle') {
     <button mat-flat-button type="button" (click)="explain()"><mat-icon>lightbulb</mat-icon>Explain</button>
   }
+  @if (data.speech) {
+    <button mat-stroked-button type="button" [disabled]="listening()" (click)="listen()" aria-label="Listen">
+      @if (listening()) {
+        <mat-progress-spinner mode="indeterminate" diameter="18" aria-label="Loading audio" />
+      } @else {
+        <mat-icon>volume_up</mat-icon>
+      }
+      Listen
+    </button>
+  }
   @if (!isSentence()) {
     <button mat-stroked-button type="button" (click)="selectSentence()"><mat-icon>notes</mat-icon>Sentence</button>
     @if (data.savedItemId; as itemId) {
@@ -23,6 +33,19 @@
   }
   <button mat-button type="button" (click)="close()">Close</button>
 </div>
+
+@if (data.speech) {
+  <div class="speech">
+    <mat-button-toggle-group [value]="player.rate()" (change)="setRate($event.value)" aria-label="Playback speed" hideSingleSelectionIndicator>
+      @for (rate of rates; track rate) {
+        <mat-button-toggle [value]="rate">{{ rate === 1 ? 'Normal' : 'Slow' }}</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+    @if (listenError(); as message) {
+      <span class="problem" role="alert">{{ message }}</span>
+    }
+  </div>
+}
 
 @if (state().status !== 'idle') {
   <section class="explanation" aria-live="polite" aria-label="Explanation">

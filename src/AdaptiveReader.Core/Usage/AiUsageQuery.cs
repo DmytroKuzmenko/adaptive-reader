@@ -21,42 +21,54 @@ public static class AiUsageQuery
     public static async Task<IReadOnlyList<AiUsageRow>> GetAsync(AppDbContext db, Guid userId, DateTimeOffset monthStart, CancellationToken ct)
     {
         var monthEnd = monthStart.AddMonths(1);
-        var generations = await db.GeneratedExplanations
+        var explanations = await db.GeneratedExplanations
             .AsNoTracking()
             .Where(e => e.UserId == userId && e.CreatedAt >= monthStart && e.CreatedAt < monthEnd)
-            .Select(e => new { e.Model, e.InputTokens, e.OutputTokens, e.EstimatedCostUsd, e.LatencyMs })
+            .Select(e => new Call(e.Model, e.InputTokens ?? 0, e.OutputTokens ?? 0, e.EstimatedCostUsd, e.LatencyMs))
+            .ToListAsync(ct);
+        // Speech is billed by audio, which the provider does not report per call: characters go into the input column
+        // and the cost stays unknown, which marks the month's total as incomplete (S16).
+        var speech = await db.AudioClips
+            .AsNoTracking()
+            .Where(c => c.CreatedByUserId == userId && c.CreatedAt >= monthStart && c.CreatedAt < monthEnd)
+            .Select(c => new Call(c.Model, c.Text.Length, 0, null, c.LatencyMs))
             .ToListAsync(ct);
         var hits = await db.AiCacheHits
             .AsNoTracking()
-            .Where(h => h.UserId == userId && h.Feature == "explanations" && h.OccurredAt >= monthStart && h.OccurredAt < monthEnd)
-            .GroupBy(h => h.Model)
-            .Select(g => new { Model = g.Key, Count = g.Count() })
-            .ToDictionaryAsync(g => g.Model, g => g.Count, ct);
+            .Where(h => h.UserId == userId && h.OccurredAt >= monthStart && h.OccurredAt < monthEnd)
+            .GroupBy(h => new { h.Feature, h.Model })
+            .Select(g => new { g.Key.Feature, g.Key.Model, Count = g.Count() })
+            .ToListAsync(ct);
 
-        // A month is at most a few thousand rows for one reader: percentiles are computed here, not in SQL.
-        return generations
-            .Select(g => g.Model)
+        return Rows("explanations", explanations, hits.Where(h => h.Feature == "explanations").ToDictionary(h => h.Model, h => h.Count))
+            .Concat(Rows("speech", speech, hits.Where(h => h.Feature == "speech").ToDictionary(h => h.Model, h => h.Count)))
+            .ToList();
+    }
+
+    private sealed record Call(string Model, int Input, int Output, decimal? Cost, int LatencyMs);
+
+    // A month is at most a few thousand calls for one reader: percentiles are computed here, not in SQL.
+    private static IEnumerable<AiUsageRow> Rows(string feature, List<Call> calls, Dictionary<string, int> hits) =>
+        calls.Select(c => c.Model)
             .Concat(hits.Keys)
             .Distinct()
             .Order(StringComparer.Ordinal)
             .Select(model =>
             {
-                var rows = generations.Where(g => g.Model == model).ToList();
+                var rows = calls.Where(c => c.Model == model).ToList();
                 var latencies = rows.Select(r => r.LatencyMs).Order().ToList();
                 return new AiUsageRow(
-                    "explanations",
+                    feature,
                     model,
                     rows.Count,
                     hits.GetValueOrDefault(model),
-                    rows.Sum(r => (long)(r.InputTokens ?? 0)),
-                    rows.Sum(r => (long)(r.OutputTokens ?? 0)),
-                    rows.Count == 0 ? 0m : rows.Sum(r => r.EstimatedCostUsd ?? 0m),
-                    rows.All(r => r.EstimatedCostUsd is not null),
+                    rows.Sum(r => (long)r.Input),
+                    rows.Sum(r => (long)r.Output),
+                    rows.Sum(r => r.Cost ?? 0m),
+                    rows.All(r => r.Cost is not null),
                     Percentile(latencies, 0.50),
                     Percentile(latencies, 0.95));
-            })
-            .ToList();
-    }
+            });
 
     /// <summary>Nearest-rank percentile of sorted values; null for no values.</summary>
     public static int? Percentile(IReadOnlyList<int> sorted, double p) =>

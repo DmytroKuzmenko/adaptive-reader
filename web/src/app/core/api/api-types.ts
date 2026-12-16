@@ -33,3 +33,4 @@ export type VocabularyPage = components['schemas']['VocabularyPageResponse'];
 export type VocabularyItem = components['schemas']['VocabularyItemResponse'];
 export type Encounter = components['schemas']['EncounterResponse'];
 export type VocabularyStatus = 'Learning' | 'Known';
+export type Clip = components['schemas']['ClipResponse'];

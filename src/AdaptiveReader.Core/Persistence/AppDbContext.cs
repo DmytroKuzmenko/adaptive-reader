@@ -1,6 +1,7 @@
 using AdaptiveReader.Core.Explanations;
 using AdaptiveReader.Core.Library;
 using AdaptiveReader.Core.Reading;
+using AdaptiveReader.Core.Speech;
 using AdaptiveReader.Core.Usage;
 using AdaptiveReader.Core.Users;
 using AdaptiveReader.Core.Vocabulary;
@@ -27,6 +28,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<GeneratedExplanation> GeneratedExplanations => Set<GeneratedExplanation>();
 
     public DbSet<AiCacheHit> AiCacheHits => Set<AiCacheHit>();
+
+    public DbSet<AudioClip> AudioClips => Set<AudioClip>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

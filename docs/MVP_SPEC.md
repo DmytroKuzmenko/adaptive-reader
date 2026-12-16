@@ -271,7 +271,7 @@ Criteria are written so that another coding agent can implement them without inv
 - The voice per language is server configuration, not a user setting, in the MVP.
 - Playback speed is applied client-side (normal 1.0, slow 0.7). Only one clip per text is generated.
 - The provider adapter performs at most two attempts of the complete operation (request and response handling), retrying only transient HTTP/network failures, with a 30-second timeout per attempt. No other layer retries. After the second failed attempt the API returns 503 with error code `speech_unavailable`.
-- The *Listen* button shows a loading state while the clip is generated and is disabled when the server reports the feature as unavailable (see S15).
+- The *Listen* button shows a loading state while the clip is generated and is disabled when the server reports the feature as unavailable (see S15). As built: *Listen* sits in the action sheet for words, phrases, and sentences and is hidden when `features.speech` is false; *Normal* / *Slow* is remembered on the device. Errors: `invalid_text` (empty or over 500 characters after collapsing), `invalid_language`, `speech_unavailable` (503), `clip_not_found` (404). `POST` answers `{ id, contentType, cached }`; `GET` sends `Cache-Control: private, max-age=31536000, immutable` and an ETag (private because the endpoint needs the session cookie).
 
 ### 6.7 Account and settings
 
@@ -335,6 +335,7 @@ Criteria are written so that another coding agent can implement them without inv
 | Speech | Same text with different spacing (`guten  Tag` vs `guten Tag`) | Same clip: whitespace is trimmed and collapsed before the cache key is computed. |
 | Speech | Same text with different casing (`IT` vs `it`) | Different clips: casing is significant because it can change pronunciation, especially of abbreviations. |
 | Speech | Provider not configured | `features.speech = false`; button hidden; direct API call returns 503. |
+| Speech | The same new text requested twice at once (double tap) | One clip is stored; both requests get its id. |
 | Auth | Password changed in configuration | Existing cookies remain valid until expiry; acceptable for a personal deployment. |
 
 ## 8. Data that must be persisted

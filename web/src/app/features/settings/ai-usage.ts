@@ -33,6 +33,7 @@ export function utcMonth(date: Date): string {
           <table class="usage">
             <thead>
               <tr>
+                <th scope="col">Feature</th>
                 <th scope="col">Model</th>
                 <th scope="col">Calls</th>
                 <th scope="col">Cached</th>
@@ -44,10 +45,17 @@ export function utcMonth(date: Date): string {
             <tbody>
               @for (item of usage.value().items; track item.feature + item.model) {
                 <tr>
+                  <td>{{ item.feature }}</td>
                   <td>{{ item.model }}</td>
                   <td>{{ item.providerCalls }}</td>
                   <td>{{ item.cacheHits }}</td>
-                  <td>{{ item.inputTokens | number }} / {{ item.outputTokens | number }}</td>
+                  <td>
+                    @if (item.feature === 'speech') {
+                      {{ item.inputTokens | number }} chars
+                    } @else {
+                      {{ item.inputTokens | number }} / {{ item.outputTokens | number }}
+                    }
+                  </td>
                   <td>{{ ms(item.latencyP50Ms) }} / {{ ms(item.latencyP95Ms) }}</td>
                   <td>{{ item.estimatedCostUsd === null ? 'no price' : '$' + (item.estimatedCostUsd | number: '1.4-4') }}</td>
                 </tr>

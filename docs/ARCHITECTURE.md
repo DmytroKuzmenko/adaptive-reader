@@ -183,7 +183,7 @@ erDiagram
 | `WordEncounter` | `Id`, `VocabularyItemId`, `SentenceId?`, `SurfaceForm`, `SentenceText`, `DocumentTitle`, `DocumentId?`, `SectionId?`, `Note?`, `CreatedAt` | Cascade delete with the item; `SentenceId`, `DocumentId`, `SectionId` set null when the document is deleted. Unique `(VocabularyItemId, SentenceId)` where `SentenceId` is not null. |
 | `GeneratedExplanation` | `Id`, `UserId`, `CacheKey`, `SentenceId`, `Kind`, `TargetLanguage`, `ExplanationLanguage`, `SelectedText`, `ContextText`, `Result` (jsonb), `Provider`, `Model`, `PromptVersion`, `InputTokens?`, `OutputTokens?`, `LatencyMs`, `EstimatedCostUsd?` (Slice 9), `CreatedAt` | Index `(UserId, CacheKey, CreatedAt desc)`. Sentence-local: `SentenceId` is required and part of `CacheKey`; cascade delete with the sentence. An identical sentence in another document is a different sentence with its own explanations. |
 | `AiCacheHit` | `Id`, `UserId`, `Feature`, `Model`, `OccurredAt` | One request answered from stored AI output (MVP_SPEC S16); generations are counted from their own rows. Index `(UserId, OccurredAt)`. Slice 9. |
-| `AudioClip` | `Id`, `CacheKey`, `Language`, `Text`, `Provider`, `Voice`, `ContentType`, `Data` (bytea), `CreatedAt` | Unique `CacheKey`. Not user-owned: it is a cache of provider output for identical input. |
+| `AudioClip` | `Id`, `CacheKey`, `Language`, `Text`, `Provider`, `Model`, `Voice`, `ContentType`, `Data` (bytea), `CreatedByUserId?`, `LatencyMs`, `CreatedAt` | Unique `CacheKey`. Not user-owned: it is a cache of provider output for identical input. |
 
 Why these units and not others:
 
@@ -257,10 +257,11 @@ As built in Slice 8: `ContextText` is an `ExplanationContext(Previous, Sentence,
 
 ```csharp
 public sealed record SpeechRequest(DocumentLanguage Language, string Text, string Voice);
-public sealed record SpeechResult(byte[] Audio, string ContentType, string Provider, string Voice);
+public sealed record SpeechResult(byte[] Audio, string ContentType, string Provider, string Model, string Voice);
 
 public interface ITextToSpeechProvider
 {
+    string Name { get; }   // part of the clip cache key
     Task<SpeechResult> SynthesizeAsync(SpeechRequest request, CancellationToken ct);
 }
 ```
@@ -269,7 +270,9 @@ public interface ITextToSpeechProvider
 - Speed is not a provider parameter; the browser applies `playbackRate`.
 - Same resilience ownership as explanations: the adapter wraps the whole operation (request and response handling) in at most two attempts, 30-second timeout per attempt, retrying only transient HTTP/network failures; there is no structured-output validation for audio beyond a non-empty body with the expected content type. `SpeechService` does not retry. Same failure and fake pattern; the fake returns a short valid silent MP3 so the frontend flow is exercisable without a key.
 - Configuration (`SpeechOptions`): `Type`, `ApiKey`, `Region?`, `Voices` (`de` → voice id, `en` → voice id), `TimeoutSeconds`.
-- Vendor (D19): Soniox, `POST /tts` returning MP3, called with `HttpClient` (no .NET SDK exists).
+- Vendor (D19): Soniox, `POST https://tts-rt.soniox.com/tts` with `{ model, language, voice, audio_format: "mp3", text }` and a Bearer key, returning MP3 bytes; `SonioxSpeechProvider` uses a typed `HttpClient` without a retry handler. Transient: 408, 429, 5xx, network errors, timeouts; 400, 401, 402 (balance), 403 are final. A 200 without `audio/mpeg` content is a failure without retry. Model `tts-rt-v2`; voices per language are configuration and required when `Type = Soniox` (chosen by listening, never assumed).
+- Storage (Slice 11): `AudioClip` also keeps `Model`, `LatencyMs`, and `CreatedByUserId` (set null when the user is deleted) so monthly usage (S16) can list speech; cache hits are recorded in `ai_cache_hits` with feature `speech`. Speech cost is not reported per call by Soniox, so it stays unknown in the usage page.
+- Client: `SpeechPlayer` keeps the clip ids it has created, applies `playbackRate` (1.0 or 0.7, remembered in local storage) with `preservesPitch`, and stops the previous clip when a new one starts.
 
 ### 6.3 Feature availability
 

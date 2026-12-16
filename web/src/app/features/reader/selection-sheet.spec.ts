@@ -3,6 +3,7 @@ import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@a
 import { TestBed } from '@angular/core/testing';
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from '@angular/material/bottom-sheet';
 import { Explanation } from '../../core/api/api-types';
+import { SpeechPlayer } from '../../core/speech/speech-player';
 import { SelectionSheet, SelectionSheetData } from './selection-sheet';
 
 const explanation: Explanation = {
@@ -37,6 +38,7 @@ function setup(overrides: Partial<SelectionSheetData> = {}) {
           kind: 'word',
           canSave: true,
           explanations: true,
+          speech: false,
           targetLanguage: 'de',
           ...overrides,
         } satisfies SelectionSheetData,
@@ -157,3 +159,56 @@ describe('SelectionSheet explanations (MVP_SPEC S12)', () => {
     expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.includes('Explain'))).toBe(false);
   });
 });
+
+describe('SelectionSheet Listen (MVP_SPEC S13)', () => {
+  function withSpeech(play: () => Promise<void>) {
+    const player = { play: vi.fn(play), stop: vi.fn(), setRate: vi.fn(), rate: () => 1 };
+    TestBed.overrideProvider(SpeechPlayer, { useValue: player });
+    return player;
+  }
+
+  it('is hidden when speech is unavailable', () => {
+    const { el } = setup({ speech: false });
+
+    expect(el.querySelector('button[aria-label=Listen]')).toBeNull();
+  });
+
+  it('plays the selection, shows the loading state, and plays the whole sentence after Sentence', async () => {
+    let finish!: () => void;
+    const player = withSpeech(() => new Promise<void>((resolve) => (finish = resolve)));
+    const { el, fixture, click } = setup({ speech: true, explanations: false });
+
+    click('Listen');
+    expect(player.play).toHaveBeenCalledWith('de', 'ging');
+    expect(el.querySelector('mat-progress-spinner')).not.toBeNull();
+    finish();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('mat-progress-spinner')).toBeNull();
+
+    click('Sentence');
+    click('Listen');
+    expect(player.play).toHaveBeenLastCalledWith('de', 'Er ging nach Hause.');
+  });
+
+  it('shows why playback failed', async () => {
+    withSpeech(() => Promise.reject(new Error('no audio')));
+    const { el, fixture, click } = setup({ speech: true });
+
+    click('Listen');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.speech [role=alert]')?.textContent).toContain('Something went wrong');
+  });
+
+  it('stops the audio when the sheet closes', () => {
+    const player = withSpeech(() => Promise.resolve());
+    const { click } = setup({ speech: true });
+
+    click('Close');
+
+    expect(player.stop).toHaveBeenCalled();
+  });
+});
+
