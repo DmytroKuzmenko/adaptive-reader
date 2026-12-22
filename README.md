@@ -158,6 +158,19 @@ In Docker the same settings are the `EXPLANATION_*` variables in `.env` (see `.e
 
 OpenRouter reports the cost of each call itself. For a direct OpenAI account, add the model's prices to `Providers:Pricing:Models` (USD per million input and output tokens, from the vendor's price page); without a price usage shows "no price".
 
+### Pronunciation
+
+*Listen* in the action sheet plays the selection or the whole sentence, at normal or slow speed (applied by the browser, so one clip serves both). Clips are generated once per text and voice and stored. Without a key the fake returns a short silent clip. Soniox (DECISIONS D19):
+
+```bash
+dotnet user-secrets set Providers:Speech:Type Soniox --project src/AdaptiveReader.Api
+dotnet user-secrets set Providers:Speech:ApiKey <key> --project src/AdaptiveReader.Api
+dotnet user-secrets set Providers:Speech:Voices:de <voice> --project src/AdaptiveReader.Api
+dotnet user-secrets set Providers:Speech:Voices:en <voice> --project src/AdaptiveReader.Api
+```
+
+Choose the voices by listening; the same voice can speak every language. In Docker use the `SPEECH_*` variables in `.env`.
+
 ### Traces and metrics
 
 ```bash

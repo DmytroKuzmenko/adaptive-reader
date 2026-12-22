@@ -254,6 +254,7 @@ export class ReaderPage {
           savedItemId: this.savedItemId(selection),
           canSave: HAS_LETTER.test(selection.text),
           explanations: this.session.me()?.features.explanations ?? false,
+          speech: this.session.me()?.features.speech ?? false,
           targetLanguage: this.doc()?.language ?? 'en',
         },
       })

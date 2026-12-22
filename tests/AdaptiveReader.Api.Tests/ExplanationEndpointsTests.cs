@@ -270,7 +270,7 @@ public sealed class ExplanationEndpointsTests(ApiFixture fixture) : IAsyncLifeti
         var me = await Client.GetFromJsonAsync<MeResponse>("/api/me");
 
         Assert.True(me!.Features.Explanations);
-        Assert.False(me.Features.Speech);
+        Assert.True(me.Features.Speech); // available with the fake since Slice 11
     }
 
     /// <summary>Streams a partial field, announces a second attempt, then gives up, like the real adapter would.</summary>

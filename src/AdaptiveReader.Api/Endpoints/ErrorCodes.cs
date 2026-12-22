@@ -43,6 +43,9 @@ public static class ErrorCodes
     public const string VocabularyItemNotFound = "vocabulary_item_not_found";
     public const string EncounterNotFound = "encounter_not_found";
     public const string HeadwordTaken = "headword_taken";
+    public const string InvalidText = "invalid_text";
+    public const string SpeechUnavailable = "speech_unavailable";
+    public const string ClipNotFound = "clip_not_found";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -113,6 +116,15 @@ internal static class Problems
             title: $"The file is larger than {maxBytes / (1024 * 1024)} MB.",
             statusCode: status,
             extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.FileTooLarge });
+
+    public static IResult SpeechUnavailable() =>
+        Results.Problem(
+            title: "Pronunciation is unavailable. Try again.",
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.SpeechUnavailable });
+
+    public static IResult ClipNotFound() =>
+        NotFound("Audio clip not found.", ErrorCodes.ClipNotFound);
 
     public static IResult ExplanationUnavailable() =>
         Results.Problem(

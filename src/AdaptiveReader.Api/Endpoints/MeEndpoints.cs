@@ -32,10 +32,10 @@ public static partial class MeEndpoints
         return app;
     }
 
-    private static async Task<IResult> GetMe(AppDbContext db, ICurrentUser currentUser, ExplanationAvailability explanations, CancellationToken ct)
+    private static async Task<IResult> GetMe(AppDbContext db, ICurrentUser currentUser, ExplanationAvailability explanations, SpeechAvailability speech, CancellationToken ct)
     {
         var user = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == currentUser.Id, ct);
-        return user is null ? Problems.UserNotFound() : Results.Ok(ToResponse(user, explanations));
+        return user is null ? Problems.UserNotFound() : Results.Ok(ToResponse(user, explanations, speech));
     }
 
     private static async Task<IResult> UpdateSettings(
@@ -43,6 +43,7 @@ public static partial class MeEndpoints
         AppDbContext db,
         ICurrentUser currentUser,
         ExplanationAvailability explanations,
+        SpeechAvailability speech,
         CancellationToken ct)
     {
         var language = request.ExplanationLanguage?.Trim();
@@ -61,16 +62,15 @@ public static partial class MeEndpoints
 
         user.ExplanationLanguage = language;
         await db.SaveChangesAsync(ct);
-        return Results.Ok(ToResponse(user, explanations));
+        return Results.Ok(ToResponse(user, explanations, speech));
     }
 
     /// <summary>A BCP-47-shaped tag of 2–10 characters (MVP_SPEC S15): a 2–3 letter language and optional subtags.</summary>
     public static bool IsLanguageTag(string value) =>
         value.Length is >= 2 and <= 10 && LanguageTag().IsMatch(value);
 
-    // Speech arrives in Slice 11.
-    private static MeResponse ToResponse(User user, ExplanationAvailability explanations) =>
-        new(user.Id, user.ExplanationLanguage, new FeaturesResponse(explanations.IsAvailable, Speech: false));
+    private static MeResponse ToResponse(User user, ExplanationAvailability explanations, SpeechAvailability speech) =>
+        new(user.Id, user.ExplanationLanguage, new FeaturesResponse(explanations.IsAvailable, speech.IsAvailable));
 
     [GeneratedRegex("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$")]
     private static partial Regex LanguageTag();

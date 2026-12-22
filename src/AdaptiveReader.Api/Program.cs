@@ -3,10 +3,12 @@ using AdaptiveReader.Api.Auth;
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Explanations;
 using AdaptiveReader.Core.Persistence;
+using AdaptiveReader.Core.Speech;
 using AdaptiveReader.Core.Usage;
 using AdaptiveReader.Core.Users;
 using AdaptiveReader.Core.Vocabulary;
 using AdaptiveReader.Providers.Explanations;
+using AdaptiveReader.Providers.Speech;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -130,6 +132,31 @@ else
 }
 
 builder.Services.AddScoped<ExplanationService>();
+
+// --- Speech (MVP_SPEC S13, ARCHITECTURE §6.2, DECISIONS D19) --------------------------------------------------------
+
+var speechOptions = builder.Configuration.GetSection(SpeechOptions.SectionName).Get<SpeechOptions>() ?? new SpeechOptions();
+var speechError = ValidateSpeechOptions(speechOptions);
+if (speechError is not null)
+{
+    throw new InvalidOperationException($"Invalid {SpeechOptions.SectionName} configuration: {speechError}");
+}
+
+builder.Services.AddSingleton(speechOptions);
+builder.Services.AddSingleton(new SpeechAvailability(
+    !speechOptions.IsFake || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")));
+if (speechOptions.IsFake)
+{
+    builder.Services.AddSingleton<FakeTextToSpeechProvider>();
+    builder.Services.AddSingleton<ITextToSpeechProvider>(services => services.GetRequiredService<FakeTextToSpeechProvider>());
+}
+else
+{
+    // No retry handler on this client: the adapter's two attempts are the only retries (MVP_SPEC S13).
+    builder.Services.AddHttpClient<ITextToSpeechProvider, SonioxSpeechProvider>();
+}
+
+builder.Services.AddScoped<SpeechService>();
 builder.Services.AddSingleton(builder.Configuration.GetSection(PricingOptions.SectionName).Get<PricingOptions>() ?? new PricingOptions());
 
 // --- Telemetry (DECISIONS D16) -------------------------------------------------------------------------------------
@@ -244,6 +271,7 @@ app.MapDocumentEndpoints();
 app.MapVocabularyEndpoints();
 app.MapExplanationEndpoints();
 app.MapUsageEndpoints();
+app.MapSpeechEndpoints();
 
 if (hostsSpa)
 {
@@ -278,6 +306,35 @@ static string? ValidateExplanationOptions(ExplanationOptions options)
     return !options.IsFake && string.IsNullOrWhiteSpace(options.ApiKey)
         ? $"ApiKey is required for {options.Type} (dotnet user-secrets or the Providers__Explanation__ApiKey variable)."
         : null;
+}
+
+static string? ValidateSpeechOptions(SpeechOptions options)
+{
+    if (options.Type is not ("Fake" or "Soniox"))
+    {
+        return "Type must be Fake or Soniox.";
+    }
+
+    if (options.TimeoutSeconds is < 1 or > 120)
+    {
+        return "TimeoutSeconds must be between 1 and 120.";
+    }
+
+    if (options.IsFake)
+    {
+        return null;
+    }
+
+    if (string.IsNullOrWhiteSpace(options.ApiKey))
+    {
+        return "ApiKey is required for Soniox (dotnet user-secrets or the Providers__Speech__ApiKey variable).";
+    }
+
+    // Voices are chosen by listening, not assumed (DECISIONS D19).
+    // Empty values count as missing: compose passes unset variables as empty strings.
+    return !string.IsNullOrWhiteSpace(options.Voices.GetValueOrDefault("de")) && !string.IsNullOrWhiteSpace(options.Voices.GetValueOrDefault("en"))
+        ? null
+        : "Voices:de and Voices:en are required for Soniox.";
 }
 
 static Task WriteProblemAsync(HttpContext context, int status, string title, string code)

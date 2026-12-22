@@ -3,11 +3,14 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from '@angular/material/bottom-sheet';
 import { MatIconModule } from '@angular/material/icon';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
 import { Explanation, ExplanationKind } from '../../core/api/api-types';
 import { ExplanationsApi } from '../../core/api/explanations-api';
 import { toAppError } from '../../core/errors/problem-details';
+import { SPEECH_RATES, SpeechPlayer, SpeechRate } from '../../core/speech/speech-player';
 
 export interface SelectionSheetData {
   sentenceId: string;
@@ -20,6 +23,8 @@ export interface SelectionSheetData {
   canSave: boolean;
   /** `features.explanations` from `GET /api/me` (MVP_SPEC S15). */
   explanations: boolean;
+  /** `features.speech` from `GET /api/me` (MVP_SPEC S15). */
+  speech: boolean;
   /** For the label of the simple paraphrase, e.g. "Auf Deutsch". */
   targetLanguage: string;
 }
@@ -48,7 +53,7 @@ type ExplanationState =
  */
 @Component({
   selector: 'app-selection-sheet',
-  imports: [MatButtonModule, MatIconModule, MatProgressBarModule],
+  imports: [MatButtonModule, MatButtonToggleModule, MatIconModule, MatProgressBarModule, MatProgressSpinnerModule],
   templateUrl: './selection-sheet.html',
   styleUrl: './selection-sheet.scss',
 })
@@ -57,6 +62,12 @@ export class SelectionSheet {
   private readonly ref = inject<MatBottomSheetRef<SelectionSheet, SelectionSheetResult>>(MatBottomSheetRef);
   private readonly api = inject(ExplanationsApi);
   private readonly destroyRef = inject(DestroyRef);
+  protected readonly player = inject(SpeechPlayer);
+  protected readonly rates = SPEECH_RATES;
+
+  /** *Listen* is fetching or starting the clip (MVP_SPEC S13: loading state). */
+  protected readonly listening = signal(false);
+  protected readonly listenError = signal<string | undefined>(undefined);
 
   protected readonly selection = signal<{ text: string; kind: ExplanationKind }>({ text: this.data.text, kind: this.data.kind });
   protected readonly state = signal<ExplanationState>({ status: 'idle' });
@@ -135,11 +146,28 @@ export class SelectionSheet {
     );
   }
 
+  protected async listen(): Promise<void> {
+    this.listening.set(true);
+    this.listenError.set(undefined);
+    try {
+      await this.player.play(this.data.targetLanguage, this.selection().text);
+    } catch (failure: unknown) {
+      this.listenError.set(toAppError(failure).message);
+    } finally {
+      this.listening.set(false);
+    }
+  }
+
+  protected setRate(rate: SpeechRate): void {
+    this.player.setRate(rate);
+  }
+
   protected openSaved(itemId: string): void {
     this.ref.dismiss({ action: 'open', itemId });
   }
 
   protected close(): void {
+    this.player.stop();
     this.ref.dismiss();
   }
 }

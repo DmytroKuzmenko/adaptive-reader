@@ -34,7 +34,7 @@ describe('AiUsagePanel (MVP_SPEC S16)', () => {
     }, pending);
 
     const cells = Array.from(el.querySelectorAll('tbody td')).map((td) => td.textContent?.trim());
-    expect(cells).toEqual(['model-a', '12', '30', '4,800 / 1,500', '2,100 ms / 4,800 ms', '$0.0123']);
+    expect(cells).toEqual(['explanations', 'model-a', '12', '30', '4,800 / 1,500', '2,100 ms / 4,800 ms', '$0.0123']);
     expect(el.textContent).not.toContain('incomplete');
   });
 
@@ -49,6 +49,18 @@ describe('AiUsagePanel (MVP_SPEC S16)', () => {
 
     expect(el.textContent).toContain('no price');
     expect(el.textContent).toContain('incomplete');
+  });
+
+  it('shows characters for speech', async () => {
+    const { respond, el } = await setup();
+    await respond({
+      month: '2026-12',
+      items: [{ feature: 'speech', model: 'tts-rt-v2', providerCalls: 3, cacheHits: 9, inputTokens: 120, outputTokens: 0, estimatedCostUsd: null, latencyP50Ms: 700, latencyP95Ms: 900 }],
+      estimatedCostUsd: 0,
+      costComplete: false,
+    });
+
+    expect(el.textContent).toContain('120 chars');
   });
 
   it('shows an empty month', async () => {
