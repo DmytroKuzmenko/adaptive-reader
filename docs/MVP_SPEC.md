@@ -24,13 +24,14 @@ Success criterion: the author uses it for real reading for several weeks instead
 
 | Area | In the MVP |
 |---|---|
-| Library | paste text, choose language and title, see a list of documents, open, rename, delete |
+| Library | paste text or upload an EPUB book, choose language and title, see a list of documents, open, rename, delete |
 | Document structure | sections (chapters), paragraphs, sentences, produced deterministically at import |
 | Reader | responsive reading view, section navigation, automatic save and restore of reading position |
 | Selection | select a word, a phrase inside one sentence, or a whole sentence |
 | Vocabulary | save a word or phrase as *Learning*, mark as *Known*, edit headword, delete; list, filter, search |
 | Encounters | every save records the sentence and document where the item was met; visible from the vocabulary page and highlighted in the reader |
-| Explanation | AI-generated contextual explanation of the selection (meaning here, translation, grammar note, suggested headword), stored with provider metadata |
+| Explanation | AI-generated contextual explanation of the selection (meaning here, translation, grammar note, suggested headword), streamed to the reader, stored with provider metadata, token usage, and estimated cost |
+| AI quality and cost | per-month AI usage (calls, cache hits, tokens, estimated cost, latency); a reproducible evaluation report for explanations |
 | Pronunciation | text-to-speech for a word, phrase, or sentence, cached, with normal and slow playback |
 | Account | single personal login with one configured password; every record is owned by a user id |
 
@@ -44,12 +45,13 @@ These are explicitly **not** part of the MVP. Most return in later phases of the
 - STT, pronunciation feedback, shadowing mode, sentence loops (Phase 4)
 - Full-text or semantic search over reading history, RAG (Phase 5)
 - Lemmatisation or part-of-speech tagging by a linguistic parser
-- EPUB, PDF, or URL import; only pasted plain text
+- PDF or URL import, `.txt` upload; text arrives by paste or as an EPUB file
 - Editing document text after import
 - Registration, multiple accounts, sharing, roles
 - Offline mode, PWA, native apps
 - Background jobs, queues, caching layers beyond the database
-- Multiple AI or TTS providers, prompt management UI, provider switching at runtime
+- More than one active AI or TTS backend at a time, prompt management UI, provider switching at runtime (the chat backend is chosen by configuration at startup; see D15)
+- Using an evaluation harness at runtime; evaluations are an offline developer tool (D17)
 
 ## 4. Key terminology
 
@@ -127,6 +129,16 @@ Criteria are written so that another coding agent can implement them without inv
 - Title default: the first non-empty line, with leading `#` characters removed, trimmed to 120 characters (`Untitled` if nothing is left). If the user provides a title it is used unchanged (trimmed).
 - Word count is computed at import as the number of whitespace-separated tokens containing at least one letter or digit, and stored.
 - Response: 201 with the document id, title, language, section count, and word count.
+
+**S1a. As a reader, I can add a book by uploading an EPUB file.**
+
+- `POST /api/documents/epub` accepts multipart form data: `file` (required), `language` (`de` | `en`, required), optional `title`. The file limit is 20 MB; larger files are rejected with 400 `file_too_large`.
+- The EPUB is converted to *canonical import text* and then imported exactly as a pasted text (S1–S3), so normalisation, the 1,000,000-character limit, section and sentence splitting, word count, and duplicate detection are identical. A book uploaded twice, or uploaded after the same text was pasted, gives 409 with the existing document id.
+- Conversion rules: content documents are read in spine order; non-linear spine items, images, and styles are ignored. Each content document starts a chapter whose title is taken from the navigation document (EPUB 3 nav or EPUB 2 NCX) or, when missing, from its first `h1`–`h3`; the chapter is emitted as a `# <title>` line, so S2 produces one section per chapter (an untitled chapter is merged into the previous section). Block elements (`p`, `div`, `h4`–`h6`, `li`, `blockquote`) become paragraphs separated by a blank line; `br` becomes a line break inside the paragraph; inline markup is dropped and its text kept; footnote reference links (`epub:type="noteref"`) are removed. Chapters without text are dropped.
+- Title default: the EPUB metadata title (`dc:title`), trimmed to 120 characters; a user-supplied title wins. The UI preselects the language from `dc:language` when it is `de` or `en`; the server always uses the submitted `language`.
+- Rejected with 400 `epub_invalid` when the file is not a readable EPUB (not a zip, no package document, no spine, encrypted content such as DRM), and with the S1 errors when the converted text violates them (for example empty after conversion).
+- The uploaded file is not stored; only the resulting document is.
+- Response: as S1.
 
 **S2. Section splitting is deterministic and predictable.**
 
@@ -233,6 +245,7 @@ Criteria are written so that another coding agent can implement them without inv
   | `grammarNote` | string \| null | short note when grammar matters here (case, separable prefix, tense, word order) |
 
 - Response also carries metadata: `provider`, `model`, `promptVersion`, `cached` (true when returned from storage), `createdAt`.
+- Streaming: `POST /api/explanations/stream` accepts the same body and has the same validation, caching, `regenerate`, and storage rules, but answers with `text/event-stream`. Events: `field` (`{ name, value }`, emitted once per field as soon as that field is complete in the model output; partial field values are never emitted), `reset` (the adapter is starting its second attempt; the client discards fields shown so far), `done` (the complete validated result with metadata, identical to the non-streaming response body), and `error` (`{ code }`, for example `explanation_unavailable`). A cache hit emits only `done`. The row is stored before `done` is sent; nothing is stored when the stream ends in `error`. Fields shown during streaming are provisional; the `done` payload is what the panel finally displays and what *Save to Learning* uses. Validation errors (400) are returned as ordinary ProblemDetails before the stream starts. The non-streaming endpoint remains for clients and tests that do not need progress.
 - Storage and reuse: an explanation belongs to the sentence it was requested for. It is stored with a cache key derived from the sentence id, kind, explanation language, prompt version, and the normalised selected text (target language and context are implied by the sentence). A later request with the same key returns the stored result without calling the provider. The same textual sentence in another imported document is a different sentence and gets its own explanation. Deleting a document deletes the explanations of its sentences. A `regenerate: true` flag bypasses the lookup, stores a new row, and becomes the newest result for that key.
 - Failure behaviour: the provider adapter performs at most two attempts of the complete operation (request, response parsing, structured-output validation), retrying only transient HTTP/network failures (timeouts, HTTP 408/429/5xx) and invalid or unparsable structured output. Each attempt has a 30-second timeout. No other layer retries. After the second failed attempt the API returns 503 with error code `explanation_unavailable`, and nothing is stored. The UI shows the error inline with a *Retry* button.
 - The explanation panel shows the fields in the order above, hides null fields, and offers *Save to Learning* prefilled with the suggested headword and meaning-in-context for words and phrases.
@@ -263,6 +276,18 @@ Criteria are written so that another coding agent can implement them without inv
 - `GET /api/me` returns the user id, `explanationLanguage`, and `features: { explanations: bool, speech: bool }`. A feature is `false` when its provider is configured as `Fake` in a non-development environment or is missing. The UI hides or disables the corresponding buttons.
 - `PUT /api/me/settings` accepts `explanationLanguage` (BCP-47 language tag, 2–10 characters, for example `en`, `uk`, `ru`, `de`).
 
+**S16. As the owner, I can see what the AI costs.**
+
+- `GET /api/me/ai-usage?month=YYYY-MM` (default: current month, UTC) returns, per feature (`explanations`, `speech`) and per model: number of provider calls, number of requests served from storage, input and output tokens (speech: characters synthesised), estimated cost in USD, and p50/p95 provider latency. Only the current user's data is counted.
+- Estimated cost is computed when a row is written, from a configured price table per model; a model without a configured price contributes tokens but a null cost, and the response says that the total is incomplete.
+- The settings page shows these numbers for the selected month. The numbers are estimates and are labelled as such.
+
+**S17. A public demo instance cannot be abused.**
+
+- With `Demo:Enabled=true` the instance serves only the seeded public-domain documents. Import, rename, delete, vocabulary writes, and settings changes return 403 `demo_read_only`; progress is kept in the browser only.
+- Explanations and audio are served only from storage pre-generated with the `--demo-warmup` switch; a request that would need a provider call returns 503 `explanation_unavailable` / `speech_unavailable`. A visitor can never cause a paid provider call.
+- Requests are rate-limited per IP; the UI shows a *Demo* banner linking to the repository.
+
 ## 7. Important edge cases
 
 | Area | Case | Expected behaviour |
@@ -275,6 +300,9 @@ Criteria are written so that another coding agent can implement them without inv
 | Import | `Er kam am 3. Oktober.` | Not split at `3.` (period after a short number is never a boundary). |
 | Import | Same text pasted twice | 409 with existing document id; the UI offers to open it. |
 | Import | Same text in a different language | Allowed; separate documents. |
+| Import | EPUB with DRM or a corrupt archive | 400 `epub_invalid`; nothing is stored. |
+| Import | EPUB whose spine contains only images (picture book, scanned book) | 400: text contains no sentences. |
+| Import | EPUB with front matter (cover, title page, copyright page) | Imported as short sections; the reader starts at the first section. Skipping front matter automatically is not attempted. |
 | Reader | Document with one very long section (whole novel without headings) | Must still open; performance is *validate through usage*; virtual scrolling is a possible follow-up. |
 | Progress | Two tabs open on the same document | Last write wins; no conflict handling. |
 | Selection | Word containing an apostrophe or hyphen (`don't`, `Baden-Württemberg`) | One token. |
@@ -285,6 +313,8 @@ Criteria are written so that another coding agent can implement them without inv
 | Vocabulary | Headword edited to collide with an existing item | 409; user is told to delete or merge manually. |
 | Vocabulary | Document deleted after saving | Encounter keeps sentence text and document title; the link to the reader is hidden. |
 | Explanation | Provider returns extra or missing fields | Missing required fields → invalid output; the adapter retries once within its two-attempt limit, then the API returns 503. Unknown extra fields are ignored. |
+| Explanation | Stream interrupted by the client (tab closed) | The server cancels the provider call; nothing is stored unless the result was already validated. |
+| Explanation | Second attempt after invalid output during streaming | `reset` event, then fields from the second attempt; the client never shows a mix of both attempts. |
 | Explanation | Same word selected twice in the same sentence | Second call is served from storage; `cached: true`. |
 | Explanation | Same word in a different sentence | New provider call; different sentence id, different key. |
 | Explanation | Same text imported again as a new document | Every sentence is new; explanations are generated again on request. Nothing is reused across documents. |
@@ -307,7 +337,7 @@ Field-level detail lives in [ARCHITECTURE.md](ARCHITECTURE.md#domain-model). Thi
 | ReadingProgress | yes | one per document: section, sentence, updated at |
 | VocabularyItem | yes | language, headword, normalised headword, status, timestamps |
 | WordEncounter | via item | sentence, section, and document references (all nullable, cleared when the document is deleted), surface form, sentence text snapshot, document title snapshot, note, created at |
-| GeneratedExplanation | yes | cache key, sentence reference (required; deleted with the sentence), kind, selected text, context text, result JSON, provider, model, prompt version, token usage, latency, created at |
+| GeneratedExplanation | yes | cache key, sentence reference (required; deleted with the sentence), kind, selected text, context text, result JSON, provider, model, prompt version, token usage, estimated cost, latency, created at |
 | AudioClip | shared cache | cache key, language, text, provider, voice, content type, audio bytes, created at |
 
 Nothing about the user's password is stored in the database.
@@ -320,13 +350,13 @@ Kept in the roadmap, intentionally absent from the MVP, and not to be prepared f
 - Lexeme / lemma / part-of-speech as separate concepts (headword string is enough until review or adaptation needs more)
 - automatic detection of vocabulary items in new texts, unknown-word highlighting
 - review scheduling and familiarity scores
-- adaptation, side-by-side view, evaluation datasets
+- adaptation, side-by-side view, evaluation datasets for adaptation (an evaluation dataset for *explanations* is part of the MVP, Slice 9)
 - background processing, job status, retries beyond the adapter's two attempts
 - full-text search, embeddings, RAG
 - STT, recording, pronunciation feedback
 - user-selectable voices, TTS speed on the server
 - per-language explanation language, translation-only mode
-- file upload (.txt/.md), URL import, EPUB
+- file upload (.txt/.md), URL import (EPUB upload is in the MVP)
 - multi-user identity, registration, OAuth
 
 ## 10. Open product questions

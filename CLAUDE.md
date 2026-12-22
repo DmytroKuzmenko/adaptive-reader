@@ -39,6 +39,7 @@ src/AdaptiveReader.Api        host, endpoints, auth, DI, SPA hosting
 src/AdaptiveReader.Core       modules (Users, Library, Reading, Vocabulary, Explanations, Speech), EF Core, provider interfaces, fakes
 src/AdaptiveReader.Providers  real LLM and TTS adapters; the only place vendor SDKs may appear
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration)
+evals/                        offline evaluation harness, datasets, committed reports (from Slice 9)
 web/                          Angular app
 samples/                      public-domain sample texts for the development seed
 docs/                         product and architecture documentation

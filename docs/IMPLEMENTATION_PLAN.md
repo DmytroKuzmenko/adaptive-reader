@@ -6,6 +6,8 @@ Each slice ends with a runnable repository and a user-visible result. A Claude C
 Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkbox when a slice is merged.
 
 > **Status (2026-11-04):** Slices 1–4 are merged into `main` (merge commit `80440356e1a9b29490e09d7887cd42da354df515` of PR #5; CI green on `main`) after local verification of the migrations and a 360px browser run. The alternative Slice 3 backend (PR #3) is closed as superseded. Slice 5 is next. See [CLOUD_HANDOFF-2026-11-04.md](CLOUD_HANDOFF-2026-11-04.md) for the evidence, the remaining branch cleanup, and the open items.
+>
+> **Re-plan (2026-12-10):** the remaining slices were reordered and extended so that the app becomes usable for reading real books early (EPUB import, Slice 6) and the AI work reaches a demonstrable, measured state by Slice 9 (streaming structured explanations, cost and telemetry, an evaluation report). The vocabulary page moved after the AI slices; pronunciation and polish follow; Slice 12 adds a read-only public demo mode. Old → new numbering: 5→5, *new*→6, 6→7, 8→8, *new*→9, 7→10, 9→11, 10→12. Decisions: D15–D17. Story-level changes: MVP_SPEC S1a and S12.
 
 ## Definition of done for every slice
 
@@ -147,7 +149,33 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 6 ☐ Select a word or phrase and save it to Learning
+## Slice 6 ☐ Import an EPUB book
+
+**User-visible outcome.** On the import page the reader can choose an `.epub` file instead of pasting text. The book appears in the library with its title and one section per chapter, and reads exactly like a pasted text. This is what makes the app usable for reading real books.
+
+**Backend.**
+- `EpubConverter` in the `Library` module (pure logic): EPUB → canonical import text as defined in MVP_SPEC S1a (spine order, one `# <chapter title>` line per chapter, block elements → paragraphs, inline markup dropped). The converted text then goes through the existing `DocumentImporter` unchanged, so normalisation, section splitting (S2), sentence splitting (S3), word count, and duplicate detection behave exactly as for pasted text.
+- `POST /api/documents/epub` (multipart: `file`, `language`, optional `title`). Synchronous, as D9 allows: parsing and segmenting a novel takes well under a second.
+- EPUB parsing: either a maintained EPUB reader package in `Core` or `System.IO.Compression` plus the OPF/NCX/nav documents; the choice and its reason are written into this slice's status note. No other new dependency.
+- New error codes in `ErrorCodes`: `epub_invalid` (not a readable EPUB, DRM-protected, no spine), `file_too_large`.
+
+**Frontend.** Import page gets a *Paste text* / *EPUB file* toggle; file input accepting `.epub`; language preselected from the book metadata when it is `de` or `en`, otherwise the user chooses; the 409 duplicate flow is reused.
+
+**Database.** None. An imported EPUB is an ordinary `Document`; the file itself is not stored.
+
+**Samples.** One public-domain EPUB generated for tests from the existing synthetic or provenance-noted sample text (D13); no downloaded book is committed.
+
+**Tests.**
+- Unit: conversion of a minimal hand-built EPUB (spine order, chapter titles from nav/NCX and from the first heading as fallback, nested inline markup, `<br>`, empty chapters dropped, footnote links stripped, non-text items ignored); conversion output passes the losslessness property of S3 after import.
+- Integration: upload a test EPUB → 201 with the expected section count; same book twice → 409 with the existing id; same text pasted and uploaded → 409; corrupt zip → 400 `epub_invalid`; file over the limit → 400 `file_too_large`; wrong language value → 400.
+
+**Acceptance criteria.** S1a in full. A full-length public-domain novel downloaded locally (not committed) imports and opens on a phone; this manual check is recorded in the status note.
+
+**Depends on.** Slice 5.
+
+---
+
+## Slice 7 ☐ Select a word or phrase and save it to Learning
 
 **User-visible outcome.** Tap a word or select a phrase in a sentence, an action sheet appears, *Save to Learning* stores the item with its sentence, the saved surface form is marked in the text, and the button shows *Saved* afterwards.
 
@@ -157,7 +185,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 **Frontend.** Tokeniser, tap and native-selection handling with clamping to one sentence, action sheet (bottom sheet on mobile), save dialog with editable headword and note, encounter marks in the reader.
 
-**Database.** Migration 3: `vocabulary_items`, `word_encounters` with unique and partial indexes; set-null foreign keys to sentences and documents.
+**Database.** Migration: `vocabulary_items`, `word_encounters` with unique and partial indexes; set-null foreign keys to sentences and documents.
 
 **Tests.**
 - Unit: headword normalisation; tokeniser (frontend); selection clamping (frontend).
@@ -165,11 +193,66 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 **Acceptance criteria.** S9 (word and phrase; sentence selection arrives in Slice 8), S10, and the reader-marking rule of S11.
 
-**Depends on.** Slice 5.
+**Depends on.** Slice 6.
 
 ---
 
-## Slice 7 ☐ Vocabulary page with encounters
+## Slice 8 ☐ Contextual explanation: structured, streamed, cached
+
+**User-visible outcome.** *Explain* on a word, phrase, or sentence shows a structured explanation in the reader; the fields appear progressively while the model is still writing. The same selection in the same sentence is instant the second time. *Save to Learning* from the explanation prefills headword and note. Sentence selection (long press) is added. Explanations are written in the user's explanation language (S15); the author uses Russian, the demo uses English.
+
+**Backend.**
+- `Explanations` module: contracts from ARCHITECTURE §6.1, `ExplanationPrompts` v1, `ExplanationCacheKey`, `GeneratedExplanation`, `ExplanationService` (context building with the 2,000-character cap, lookup, validation, storage, `regenerate`), `FakeExplanationProvider` (also streams its canned result in several chunks).
+- `POST /api/explanations` (complete JSON) and `POST /api/explanations/stream` (Server-Sent Events, same request body and the same caching/storage semantics, event contract in MVP_SPEC S12). `GET /api/me` gains `features`.
+- Step 2 of the slice: the real adapter in `Providers`, built on `Microsoft.Extensions.AI` `IChatClient` (D15). One adapter class implements `IExplanationProvider`; configuration selects the chat backend: `OpenAI` (production) or `Ollama` (local, key-less development with a real model). The adapter owns the resilience policy around the whole operation (max two attempts, 30 s per attempt, retry only on transient HTTP/network failure or invalid structured output; no separate `HttpClient` retry handler), requests JSON-schema structured output, captures token usage and the model from the response, and validates options on startup. Behind `Providers:Explanation:Type`.
+- `compose.yaml` gains an `ollama` service under an `ollama` profile; README documents pulling a small model and switching `Providers:Explanation:Type` to `Ollama`.
+
+**Frontend.** Explanation panel in the action-sheet flow: fields render as stream events arrive, then the final validated result replaces the partial view; loading, error with *Retry*, `cached` badge for debugging, *Regenerate*, and prefilled save. Long-press sentence selection and the *Sentence* button.
+
+**Database.** Migration: `generated_explanations` with the `(UserId, CacheKey, CreatedAt desc)` index and cascade from sentences.
+
+**Tests.**
+- Unit: cache key stability and sensitivity to each input including sentence id; context capping order; output validation (missing required field → invalid attempt); partial-JSON field extraction used by the stream (fields are emitted only when complete).
+- Integration with the fake: first call `cached: false`, second `cached: true`, fake invoked once; the stream endpoint emits `field` events then `done`, and a cached hit emits only `done`; the same selection on an identical sentence in a second document calls the fake again; deleting the document removes its explanations; `regenerate` stores a second row; sentence kind requires the full sentence text; provider failure → 503 (or an `error` event on the stream) and no row.
+- Provider adapter: request construction (schema, explanation language, context) and response parsing against a stubbed `IChatClient` and recorded fixtures; error mapping for 429/5xx/timeout; exactly two attempts on a transient failure and on invalid JSON, one attempt on a non-transient failure; a retried stream emits `reset` before the second attempt.
+
+**Acceptance criteria.** S12 in full; S9 sentence selection; S15 `features.explanations`. Works end to end against a local Ollama model without any API key.
+
+**Depends on.** Slice 7.
+
+---
+
+## Slice 9 ☐ AI quality and cost: evaluations and LLM telemetry
+
+**User-visible outcome.** The author can see what the AI costs and how often the cache saves a call (an *AI usage* section on the settings page), and the repository contains a reproducible evaluation report showing how well explanations work for German and English, per model. **This is the first portfolio checkpoint** (see "Portfolio readiness").
+
+**Backend.**
+- Cost: `Providers:Pricing` configuration (per model, input and output price per million tokens); `GeneratedExplanation` stores `EstimatedCostUsd` computed at write time from that table (null when the model has no price). `GET /api/me/ai-usage?month=YYYY-MM` returns calls, cache hits, input/output tokens, estimated cost, p50/p95 latency, grouped by feature and model.
+- Telemetry (D16): OpenTelemetry tracing and metrics for provider calls using the GenAI semantic conventions (operation, model, token usage, latency, cache hit), exported over OTLP only when an endpoint is configured. `compose.yaml` gains an optional `observability` profile with a standalone trace viewer for local inspection. Logging stays as it is.
+- Evaluations (D17): new console project `evals/AdaptiveReader.Evals` referencing `Core` and `Providers`.
+  - Dataset `evals/datasets/explanations.jsonl`: 40–60 cases, `de` and `en`, words, separable verbs, idioms, and sentences, each with expected headword, part of speech, and key meaning terms; only synthetic or provenance-noted public-domain text (D13).
+  - Deterministic checks: schema validity, headword match after normalisation, part-of-speech match, explanation written in the requested language, required fields present, latency and tokens recorded.
+  - Model-graded check: a judge prompt (versioned like `ExplanationPrompts`) scores `meaningInContext` and `translation` against the expected meaning on a 1–5 rubric with a one-line reason.
+  - Output: a Markdown report in `evals/reports/` (per model: pass rates per check, mean judge score, cost, p50/p95 latency, worst cases). Reports are committed; README links the latest one.
+  - The run is reproducible: dataset, prompt version, judge prompt version, model, and date are in the report header.
+
+**Frontend.** *AI usage* section on the settings page (month selector, the numbers above as a small table).
+
+**Database.** Migration: `EstimatedCostUsd` on `generated_explanations`.
+
+**CI.** The normal workflow builds the evals project and runs it against the fake provider (proves the harness; no network, no key). A separate `workflow_dispatch` workflow runs it against a real model with a repository secret and uploads the report as an artifact; nothing calls a real model on push.
+
+**Tests.**
+- Unit: cost calculation and missing-price handling; each deterministic check on hand-written passing and failing outputs; report rendering from a fixed result set.
+- Integration: `ai-usage` aggregates seeded explanation rows correctly and only for the current user; cache hits are counted from requests, not rows.
+
+**Acceptance criteria.** S16 for explanations. One committed report for the configured production model and one for a local Ollama model, compared in a short paragraph in `evals/README.md`. `dotnet test` and CI never call a real provider.
+
+**Depends on.** Slice 8.
+
+---
+
+## Slice 10 ☐ Vocabulary page with encounters
 
 **User-visible outcome.** A *Vocabulary* page lists saved items with filters and search; an item page shows every encounter with its sentence and document and jumps back into the reader; status, headword, notes, and encounters can be edited or deleted.
 
@@ -183,46 +266,23 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 **Acceptance criteria.** S11 in full; W5 workflow end to end.
 
-**Depends on.** Slice 6.
+**Depends on.** Slice 9 in the order of work; functionally it needs only Slice 7. Moved after the AI slices: the explanation flow is more valuable for daily reading and for the portfolio than browsing saved items, and saving already works from Slice 7.
 
 ---
 
-## Slice 8 ☐ Contextual explanation (fake provider, then the real one)
-
-**User-visible outcome.** *Explain* on a word, phrase, or sentence shows a structured explanation in the reader. The same selection in the same sentence is instant the second time. *Save to Learning* from the explanation prefills headword and note. Sentence selection (long press) is added.
-
-**Backend.**
-- `Explanations` module: contracts from ARCHITECTURE §6.1, `ExplanationPrompts` v1, `ExplanationCacheKey`, `GeneratedExplanation`, `ExplanationService` (context building with the 2,000-character cap, lookup, validation, storage, `regenerate`), `FakeExplanationProvider`.
-- `POST /api/explanations`; `GET /api/me` gains `features`.
-- Step 2 of the slice: the real provider in `Providers` owning the resilience policy around the whole operation (max two attempts, 30 s per attempt, retry only on transient HTTP/network failure or invalid structured output; no separate `HttpClient` retry handler), structured JSON output parsing, token usage and model captured from the response, options validated on startup. Behind `Providers:Explanation:Type`.
-
-**Frontend.** Explanation panel in the action sheet flow with loading, error with *Retry*, `cached` badge for debugging, *Regenerate*, and prefilled save. Long-press sentence selection and the *Sentence* button.
-
-**Database.** Migration 4: `generated_explanations` with the `(UserId, CacheKey, CreatedAt desc)` index and cascade from sentences.
-
-**Tests.**
-- Unit: cache key stability and sensitivity to each input including sentence id; context capping order; output validation (missing required field → invalid attempt).
-- Integration with the fake: first call `cached: false`, second `cached: true`, fake invoked once; the same selection on an identical sentence in a second document calls the fake again; deleting the document removes its explanations; `regenerate` stores a second row; sentence kind requires the full sentence text; provider failure → 503 and no row.
-- Provider adapter: request body construction and response parsing from recorded fixtures; error mapping for 429/5xx/timeout; exactly two attempts on a transient failure and on invalid JSON, one attempt on a non-transient failure.
-
-**Acceptance criteria.** S12 in full; S9 sentence selection; S15 `features.explanations`.
-
-**Depends on.** Slice 7.
-
----
-
-## Slice 9 ☐ Pronunciation
+## Slice 11 ☐ Pronunciation
 
 **User-visible outcome.** *Listen* plays the selected word, phrase, or sentence at normal or slow speed. Repeated playback is instant.
 
 **Backend.**
 - `Speech` module: contracts from ARCHITECTURE §6.2, `AudioClip`, `SpeechService` with cache key and voice resolution, `FakeTextToSpeechProvider` (returns a tiny valid silent MP3).
 - `POST /api/speech/clips`, `GET /api/speech/clips/{id}` with immutable cache headers; `features.speech`.
-- Real provider in `Providers` behind `Providers:Speech:Type`, same resilience pattern.
+- Real provider in `Providers` behind `Providers:Speech:Type`, same resilience pattern. Vendor: OpenAI text-to-speech, so explanations and speech share one account (open decision #2).
+- `ai-usage` (Slice 9) includes speech calls and characters synthesised.
 
 **Frontend.** Listen button with loading state, `HTMLAudioElement` playback, speed toggle (1.0 / 0.7), hidden when `features.speech` is false.
 
-**Database.** Migration 5: `audio_clips`.
+**Database.** Migration: `audio_clips`.
 
 **Tests.**
 - Unit: cache key normalisation (whitespace variants → same key; casing variants → different keys).
@@ -231,35 +291,40 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 **Acceptance criteria.** S13 in full. **The MVP is functionally complete after this slice.**
 
-**Depends on.** Slice 8.
+**Depends on.** Slice 10.
 
 ---
 
-## Slice 10 ☐ Polish for daily use and portfolio readiness
+## Slice 12 ☐ Polish, demo mode, and portfolio readiness
 
 **User-visible outcome.** The app is pleasant enough to use every day, and the repository explains itself to a reviewer.
 
 **Backend.** Logging review (provider calls carry correlation id, latency, tokens, cache hit); health endpoint reports migrations applied; small fixes found during real use.
 
+**Demo mode.** `Demo:Enabled` configuration for a public instance: the seeded public-domain documents only, import and destructive endpoints return 403 `demo_read_only`, explanations and audio are served only from rows pre-generated by a `--demo-warmup` switch (a cache miss returns 503 `explanation_unavailable`, so a public visitor can never spend tokens), explanation language `en`, strict per-IP rate limiting, and a visible *Demo* banner. The author's own instance never runs in demo mode, and no user-imported text is ever served by it. New error code `demo_read_only`.
+
 **Frontend.** Empty states, loading skeletons, keyboard support on desktop (arrow keys for sections), selected-sentence styling, confirmation on leaving an unsaved import, favicon and app name.
 
 **Database.** Only if a real-use bug requires it.
 
-**Infrastructure.** README with screenshots (from the sample documents), a short "How it works" section linking to the docs, badges for CI; verify a fresh clone follows README to a running app.
+**Infrastructure.** README rewritten for a two-minute reviewer: an animated GIF of select → streamed explanation → save → listen, an architecture diagram, an *AI engineering* section (provider boundary, structured output, streaming, caching, prompt versioning, cost tracking, evaluation report with model comparison), screenshots from the sample documents, CI badges; verify a fresh clone follows README to a running app with `docker compose` and no API key (fake or Ollama).
 
 **Tests.** Fill gaps found in a coverage review of the acceptance criteria; no new test tooling.
 
-**Acceptance criteria.** Every story S1–S15 is demonstrable on the sample documents; README's run and deploy instructions verified from a clean checkout.
+**Tests.** Integration: demo mode (S17) blocks every write endpoint with 403 and never calls a provider on a cache miss.
 
-**Depends on.** Slice 9.
+**Acceptance criteria.** Demo instance deployed from the same image with `Demo:Enabled=true`. Every story S1–S17 is demonstrable on the sample documents; README's run and deploy instructions verified from a clean checkout.
+
+**Depends on.** Slice 11.
 
 ---
 
 ## Portfolio readiness
 
 - **After Slice 5** the project is a credible, deployed full-stack application with tests, CI, Docker, and real daily use, but it is only a reader.
-- **After Slice 8** it demonstrates the project's core engineering argument: deterministic state separated from stored, versioned AI output behind a provider boundary, with a fake for development and tests.
-- **After Slice 10** it is ready to show as a Senior .NET full-stack portfolio project (Roadmap Checkpoint A). Everything beyond that (adaptation, review loop) adds product depth, not credibility.
+- **After Slice 9 (checkpoint)** it demonstrates the core engineering argument and the AI-engineering skills a reviewer looks for: deterministic state separated from stored, versioned AI output behind a provider boundary; structured output with validation and bounded retries; streaming to the UI; caching; token and cost accounting; OpenTelemetry for provider calls; a fake for tests and a local model for key-less development; a committed evaluation report comparing models. The README is updated at this point already (short version of the Slice 12 README).
+- **After Slice 12** it is complete as a Senior .NET full-stack + AI-integration portfolio project (Roadmap Checkpoint A), with a public read-only demo.
+- Everything after Slice 12 lives in [ROADMAP.md](ROADMAP.md) as *candidates* and passes the usefulness filter described there before it becomes a slice.
 
 ## Open Decisions Before Coding
 
@@ -267,11 +332,11 @@ Only decisions that materially affect implementation are listed. Each has a defa
 
 | # | Decision | Why it matters | Recommended default | Safe to start coding? |
 |---|---|---|---|---|
-| 1 | Which LLM vendor and model for explanations | Determines the single real adapter in `Providers`, the account to create, and whether a local model can be used without a key | Choose one vendor with an official .NET client and JSON-structured output, using its smallest current model that handles German well. Either Anthropic Claude (Haiku 4.5 class) or an OpenAI-compatible endpoint is a sound choice; the OpenAI-compatible route additionally allows a local Ollama model for key-less development. | Yes. Slices 1–7 never touch the provider; Slice 8 starts with the fake. Decide before the second half of Slice 8. |
-| 2 | Which TTS vendor | Determines the second adapter, voice quality for German, and cost | A neural TTS service with a free or cheap tier and good German voices (Azure Speech is the usual candidate; OpenAI TTS keeps one vendor if #1 is OpenAI). | Yes. Needed only in the second half of Slice 9. |
+| 1 | Which LLM vendor and model for explanations | Determines the chat backend behind the adapter and the account to create | **Decided (D15):** `Microsoft.Extensions.AI` `IChatClient` in the adapter; OpenAI as the production backend, Ollama for key-less local development. A second cloud backend (Anthropic Claude) may be added later *only* to compare models in the evaluation report. The concrete model is chosen at the start of Slice 8 from current pricing and an initial eval run, not fixed here. | Yes. Decide the model at the start of Slice 8. |
+| 2 | Which TTS vendor | Determines the second adapter, voice quality for German, and cost | **Decided:** OpenAI text-to-speech, keeping one vendor account for chat and speech. Re-evaluate only if German voice quality disappoints in daily use. | Yes. Needed only in the second half of Slice 11. |
 | 3 | Explanation language default | Prefills prompts and the settings page | `en`, changeable in settings. If the author prefers explanations in their native language, set it there; no code change. | Yes. |
 | 4 | Deployment target | Affects the reverse-proxy note and backup instructions in Slice 5, nothing in code | A small VPS running Docker Compose with Caddy in front. | Yes. Slice 5 documents whatever target is chosen. |
 | 5 | Exact framework versions | Pins the templates used in Slice 1 | The current .NET LTS and the current stable Angular major at the time Slice 1 starts; record the versions in README. | Yes. |
-| 6 | Whether to accept a `.txt` file in the import form in addition to paste | Tiny frontend addition; no backend change | Paste only in Slice 3; add file upload later if pasting on a phone proves annoying. | Yes. |
+| 6 | Whether to accept a `.txt` file in the import form in addition to paste | Tiny frontend addition; no backend change | Paste only in Slice 3. **Superseded in part:** EPUB upload arrives in Slice 6 because reading real books is the primary use; `.txt` upload is still not planned. | Yes. |
 
 No decision blocks Slice 1. **The repository is ready for implementation to begin with Slice 1.**

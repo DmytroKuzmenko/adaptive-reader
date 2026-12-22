@@ -145,3 +145,33 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 **Alternatives.** Kubernetes, managed PaaS with buildpacks (both fine later; neither is a requirement).
 
 **Consequences.** The app honours forwarded headers. Backups are a host cron job with `pg_dump`.
+
+## D15. `Microsoft.Extensions.AI` inside the explanation adapter; OpenAI in production, Ollama locally
+
+**Decision.** The real explanation adapter in `Providers` implements the domain interface `IExplanationProvider` (unchanged, D8) on top of `Microsoft.Extensions.AI` `IChatClient`. Configuration selects one chat backend at startup: `OpenAI` for the deployed instance, `Ollama` for key-less local development with a real model. Text-to-speech uses OpenAI as well. A second cloud backend (Anthropic Claude) may be added later only to compare models in the evaluation report (D17), never for runtime routing.
+
+**Reason.** `IChatClient` is the standard .NET abstraction for chat models: structured output, streaming, and usage data come through one API, and switching between a cloud and a local model is a registration change, not a second adapter. That makes the Ollama path almost free, which lets anyone who clones the repository see real explanations without a key. One vendor account covers chat and speech. The domain still knows nothing about any of this.
+
+**Alternatives.** A vendor SDK called directly in the adapter (simpler, but OpenAI-only and a second adapter for Ollama). Semantic Kernel (planner, plugins, and memory abstractions the product does not need). Anthropic as the only backend (no speech API, so two vendors from day one).
+
+**Consequences.** D8 stands: one domain interface, one adapter class, a fake in `Core`, selection by configuration. `Microsoft.Extensions.AI` packages are referenced only from `Providers`. Stored `Provider` and `Model` values distinguish OpenAI from Ollama rows. Behaviour differences between backends (structured-output support of the local model) are handled by the adapter's existing validation and retry, and are made visible by the evaluation report.
+
+## D16. OpenTelemetry for provider calls, added with the AI-quality slice
+
+**Decision.** Slice 9 adds OpenTelemetry tracing and metrics around provider calls, using the GenAI semantic conventions (operation, model, token usage, latency, cache hit). Export is OTLP and happens only when an endpoint is configured; an optional `observability` compose profile runs a local trace viewer. Structured logging stays as it is. Estimated cost is stored on each generated row from a configured price table.
+
+**Reason.** ARCHITECTURE §12 originally deferred OpenTelemetry until long-running adaptation work. Streaming explanations and the evaluation harness make provider latency, retries, token usage, and cost the main operational questions earlier than expected, and answering them from traces and from the database is part of what the project is meant to demonstrate. It is a library and an optional exporter, not a new deployed system.
+
+**Alternatives.** Logs only (cannot show a request with its provider attempts as one trace). A hosted LLM-observability product (external account and data leaving the server for a single-user app).
+
+**Consequences.** Without an OTLP endpoint the production deployment is unchanged. The `ai-usage` endpoint (S16) reads the database, not telemetry, so cost reporting works without any collector.
+
+## D17. Offline evaluation harness in .NET, committed reports
+
+**Decision.** `evals/AdaptiveReader.Evals` is a console project that runs a versioned dataset of explanation cases through the real adapter (or the fake), applies deterministic checks and a versioned model-graded rubric, and writes a Markdown report to `evals/reports/`. CI runs it against the fake only; real-model runs are manual (`workflow_dispatch` with a secret, or locally against Ollama).
+
+**Reason.** "The explanation is good" must be a measurable, repeatable claim, especially when changing the prompt version or the model. Keeping the harness in the same language and solution means it uses the production adapter and prompts, not a reimplementation, and the reports are reviewable in pull requests.
+
+**Alternatives.** An external evaluation tool (promptfoo and similar; a second toolchain and duplicated prompts). Asserting model output in `dotnet test` (non-deterministic, costs money on every push).
+
+**Consequences.** Every prompt-version bump comes with a new report. Datasets follow D13 (synthetic or provenance-noted public-domain text). The judge model's score is an aid, not ground truth; deterministic checks carry the pass/fail decision.
