@@ -255,7 +255,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 9 ☐ AI quality and cost: evaluations and LLM telemetry
+## Slice 9 ◐ AI quality and cost: evaluations and LLM telemetry
 
 **User-visible outcome.** The author can see what the AI costs and how often the cache saves a call (an *AI usage* section on the settings page), and the repository contains a reproducible evaluation report showing how well explanations work for German and English, per model. **This is the first portfolio checkpoint** (see "Portfolio readiness").
 
@@ -278,6 +278,15 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 **Tests.**
 - Unit: cost calculation and missing-price handling; each deterministic check on hand-written passing and failing outputs; report rendering from a fixed result set.
 - Integration: `ai-usage` aggregates seeded explanation rows correctly and only for the current user; cache hits are counted from requests, not rows.
+
+**Status (2026-12-10).** Everything is implemented and verified except the real-model report, which waits for the author's API key (D18); the slice stays ◐ until that report is committed. Notes:
+- Cost: `PricingOptions` (USD per million tokens, dated snapshot ids match their alias by prefix) with an empty price table in `appsettings.json`: prices are copied from the vendor when the model is chosen, never assumed. `GeneratedExplanation.EstimatedCostUsd`; cache hits are recorded per request in `ai_cache_hits`, because a stored row can be served many times. Migration `AddAiUsage`.
+- `GET /api/me/ai-usage` and the *AI usage* section on the settings page (month picker, per-model calls, cache hits, tokens, p50/p95 latency, cost or "no price", incomplete-total hint).
+- Telemetry (D16): `UseOpenTelemetry` around the chat client (GenAI spans without prompt text), an `explanation` span and `adaptive_reader.*` metrics from Core, ASP.NET Core and HttpClient instrumentation limited to `/api`, OTLP export only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; compose `observability` profile with Aspire Dashboard 13.6.2. Verified on the compose stack: traces and metrics arrived in the dashboard, and the settings page showed 1 call, 2 cache hits, and the estimated cost after three requests.
+- Evaluations (D17): `evals/AdaptiveReader.Evals` with 44 synthetic cases (26 de, 18 en), five deterministic checks, a `judge-v1` rubric, and a Markdown report; `tests/AdaptiveReader.Evals.Tests`. CI runs the harness tests and a full run against the fake; `evals.yml` is the manual real-model workflow with the `OPENAI_API_KEY` secret. A test caught a headword-normalisation bug (article removed before the placeholder) before any real run.
+- Tests: Core 219, Api 156, Evals 16, web 102.
+- Provider change (D19, 2026-12-16): `Type = OpenRouter` with routing preferences (`require_parameters`, `data_collection: deny`, optional `zdr`) added by a request policy in the OpenAI SDK pipeline, and the per-call cost OpenRouter reports read from the SDK's raw usage object (verified with a probe that the SDK keeps the unmodelled `cost` field) and stored instead of an estimate. Evaluations run with `--provider openrouter` and `OPENROUTER_API_KEY`; `evals.yml` uses the secret of that name. Tests: Api 164.
+- Open: the real-model report and the choice of model need the OpenRouter key; the README's short checkpoint version (*AI engineering at a glance*) is in place.
 
 **Acceptance criteria.** S16 for explanations. One committed report for the configured paid model (with the author's API key), with a short reading of the results in `evals/README.md`; a second paid model may be compared in the same format (D15). `dotnet test` and CI never call a real provider.
 
@@ -310,7 +319,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 **Backend.**
 - `Speech` module: contracts from ARCHITECTURE §6.2, `AudioClip`, `SpeechService` with cache key and voice resolution, `FakeTextToSpeechProvider` (returns a tiny valid silent MP3).
 - `POST /api/speech/clips`, `GET /api/speech/clips/{id}` with immutable cache headers; `features.speech`.
-- Real provider in `Providers` behind `Providers:Speech:Type`, same resilience pattern. Vendor: OpenAI text-to-speech, so explanations and speech share one account (open decision #2).
+- Real provider in `Providers` behind `Providers:Speech:Type`, same resilience pattern. Vendor: Soniox (`POST /tts`, MP3) through an `HttpClient` adapter, after a short listening test of its German voices (D19, open decision #2).
 - `ai-usage` (Slice 9) includes speech calls and characters synthesised.
 
 **Frontend.** Listen button with loading state, `HTMLAudioElement` playback, speed toggle (1.0 / 0.7), hidden when `features.speech` is false.
@@ -365,8 +374,8 @@ Only decisions that materially affect implementation are listed. Each has a defa
 
 | # | Decision | Why it matters | Recommended default | Safe to start coding? |
 |---|---|---|---|---|
-| 1 | Which LLM vendor and model for explanations | Determines the chat backend behind the adapter and the account to create | **Decided (D15):** `Microsoft.Extensions.AI` `IChatClient` in the adapter; OpenAI (a paid model) as the only real backend; `Fake` without a key (D18). A second cloud backend (Anthropic Claude) may be added later *only* to compare models in the evaluation report. The concrete model is chosen at the start of Slice 8 from current pricing and an initial eval run, not fixed here. | Yes. Decide the model at the start of Slice 8. |
-| 2 | Which TTS vendor | Determines the second adapter, voice quality for German, and cost | **Decided:** OpenAI text-to-speech, keeping one vendor account for chat and speech. Re-evaluate only if German voice quality disappoints in daily use. | Yes. Needed only in the second half of Slice 11. |
+| 1 | Which LLM vendor and model for explanations | Determines the chat backend behind the adapter and the account to create | **Decided (D15, D18, D19):** `Microsoft.Extensions.AI` `IChatClient` in the adapter; paid models through OpenRouter (OpenAI directly remains possible); `Fake` without a key. The concrete model is chosen from the first evaluation report, which compares two or three candidates on the same dataset. | Choose when the OpenRouter key is available. |
+| 2 | Which TTS vendor | Determines the second adapter, voice quality for German, and cost | **Decided (D19):** Soniox, subject to a listening test of its German voices at the start of Slice 11. | Yes. Needed only in the second half of Slice 11. |
 | 3 | Explanation language default | Prefills prompts and the settings page | `en`, changeable in settings. If the author prefers explanations in their native language, set it there; no code change. | Yes. |
 | 4 | Deployment target | Affects the reverse-proxy note and backup instructions in Slice 5, nothing in code | A small VPS running Docker Compose with Caddy in front. | Yes. Slice 5 documents whatever target is chosen. |
 | 5 | Exact framework versions | Pins the templates used in Slice 1 | The current .NET LTS and the current stable Angular major at the time Slice 1 starts; record the versions in README. | Yes. |

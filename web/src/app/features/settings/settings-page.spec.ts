@@ -13,6 +13,8 @@ async function setup(language = 'en') {
   const http = TestBed.inject(HttpTestingController);
   fixture.detectChanges();
   http.expectOne('/api/me').flush({ id: 'u', explanationLanguage: language });
+  // The AI usage panel on the same page (MVP_SPEC S16).
+  http.expectOne((r) => r.url === '/api/me/ai-usage').flush({ month: '2026-12', items: [], estimatedCostUsd: 0, costComplete: true });
   await fixture.whenStable();
   fixture.detectChanges();
   const select = (fixture.nativeElement as HTMLElement).querySelector('select') as HTMLSelectElement;

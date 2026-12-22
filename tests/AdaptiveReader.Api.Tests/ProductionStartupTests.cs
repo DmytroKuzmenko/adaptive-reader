@@ -46,6 +46,27 @@ public class ProductionStartupTests
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("OpenRouter", null, "deepseek/deepseek-v4.1-flash-1214", "ApiKey is required for OpenRouter")]
+    [InlineData("OpenRouter", "key", null, "Model is required")]
+    [InlineData("Ollama", "key", "m", "Type must be Fake, OpenRouter, or OpenAI")]
+    public void Host_refuses_to_start_with_an_incomplete_explanation_provider(string type, string? key, string? model, string message)
+    {
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseEnvironment("Production");
+            builder.UseSetting("ConnectionStrings:Default", UnusedDatabase);
+            builder.UseSetting("Auth:Password", "production-password");
+            builder.UseSetting("Providers:Explanation:Type", type);
+            builder.UseSetting("Providers:Explanation:ApiKey", key);
+            builder.UseSetting("Providers:Explanation:Model", model);
+        });
+
+        var exception = Record.Exception(() => factory.CreateClient());
+
+        Assert.Contains(Messages(exception), m => m.Contains(message, StringComparison.Ordinal));
+    }
+
     private static IEnumerable<string> Messages(Exception? exception)
     {
         for (var current = exception; current is not null; current = current.InnerException)

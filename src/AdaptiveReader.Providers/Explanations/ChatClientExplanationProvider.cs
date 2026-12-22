@@ -10,7 +10,8 @@ using Microsoft.Extensions.Logging;
 namespace AdaptiveReader.Providers.Explanations;
 
 /// <summary>
-/// The real explanation provider over <see cref="IChatClient"/> (DECISIONS D15, D18): a paid OpenAI model. It owns the resilience policy of MVP_SPEC S12:
+/// The real explanation provider over <see cref="IChatClient"/> (DECISIONS D15, D18, D19): paid models through
+/// OpenRouter, or OpenAI directly. It owns the resilience policy of MVP_SPEC S12:
 /// at most two attempts of the whole operation (request, streamed response, structured-output validation), each with
 /// its own timeout; a second attempt only after a transient failure or invalid output.
 /// </summary>
@@ -56,6 +57,7 @@ public sealed class ChatClientExplanationProvider(
             var output = new StringBuilder();
             string? model = null;
             UsageDetails? usage = null;
+            decimal? cost = null;
             Exception? failure = null;
 
             await using (var updates = chat.GetStreamingResponseAsync(messages, chatOptions, timeout.Token).GetAsyncEnumerator(timeout.Token))
@@ -90,6 +92,7 @@ public sealed class ChatClientExplanationProvider(
                     }
 
                     model ??= update.ModelId;
+                    cost = OpenRouter.ReportedCost(update.RawRepresentation) ?? cost;
                     foreach (var content in update.Contents)
                     {
                         if (content is UsageContent usageContent)
@@ -116,7 +119,8 @@ public sealed class ChatClientExplanationProvider(
                         ProviderName,
                         model ?? options.Model ?? "unknown",
                         ToInt(usage?.InputTokenCount),
-                        ToInt(usage?.OutputTokenCount)));
+                        ToInt(usage?.OutputTokenCount),
+                        cost));
                     yield break;
                 }
 

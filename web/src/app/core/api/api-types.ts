@@ -27,3 +27,4 @@ export type ExplanationStreamEvent =
   | { type: 'reset' }
   | { type: 'done'; explanation: Explanation }
   | { type: 'error'; code: string; message: string };
+export type AiUsage = components['schemas']['AiUsageResponse'];

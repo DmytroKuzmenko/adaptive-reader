@@ -81,6 +81,9 @@ public sealed class ApiFactory(string connectionString, string keysDirectory) : 
         builder.UseSetting("Auth:KeysDirectory", keysDirectory);
         // The shared host must not trip the login limit; AuthEndpointsTests checks the limit on its own host.
         builder.UseSetting("Auth:LoginPermitLimit", "1000");
+        // A price for the fake model, so cost estimates are exercised (D16). Not a real price.
+        builder.UseSetting("Providers:Pricing:Models:fake-explainer:InputPerMillionTokens", "1");
+        builder.UseSetting("Providers:Pricing:Models:fake-explainer:OutputPerMillionTokens", "2");
     }
 }
 

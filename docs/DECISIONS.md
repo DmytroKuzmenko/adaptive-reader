@@ -166,7 +166,7 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 
 **Alternatives.** Logs only (cannot show a request with its provider attempts as one trace). A hosted LLM-observability product (external account and data leaving the server for a single-user app).
 
-**Consequences.** Without an OTLP endpoint the production deployment is unchanged. The `ai-usage` endpoint (S16) reads the database, not telemetry, so cost reporting works without any collector.
+**Consequences.** As built (Slice 9): model calls are wrapped with `Microsoft.Extensions.AI`'s `UseOpenTelemetry` (source `AdaptiveReader.AI.Chat`, prompt and output text not recorded); the service adds an `explanation` span and `adaptive_reader.*` metrics from `System.Diagnostics` in Core (source `AdaptiveReader.AI`); request tracing is limited to `/api`. Without an OTLP endpoint the production deployment is unchanged. The `ai-usage` endpoint (S16) reads the database, not telemetry, so cost reporting works without any collector.
 
 ## D17. Offline evaluation harness in .NET, committed reports
 
@@ -187,3 +187,13 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 **Alternatives.** Keep Ollama for key-less development (a real model without a key, but an unused second configuration path to maintain and document). A hosted free tier (still a key, and limits that make evaluations unreliable).
 
 **Consequences.** Someone who clones the repository sees the fake explanations until they configure a key; the README says so. Evaluations (D17) run against paid models with the author's key and report their cost. `BaseUrl` stays as an optional setting for another OpenAI-compatible endpoint, which costs nothing to keep and is covered by a test.
+
+## D19. OpenRouter for language models, Soniox for speech
+
+**Decision.** Explanations (and any later language-model feature) use paid models through **OpenRouter**, reached with the same OpenAI-compatible adapter (`Type = OpenRouter`). Every request carries routing preferences: `require_parameters: true` (only providers that honour every parameter, so the JSON schema is never ignored silently) and `data_collection: "deny"` (no provider that logs for training); `zdr: true` (zero data retention) is a setting, off by default. The cost OpenRouter reports per call (`usage.cost`) is stored instead of an estimate; the price table remains the fallback. Text-to-speech in Slice 11 will use **Soniox** through a REST adapter, subject to a listening test of its German voices. Speech-to-text is not chosen until Phase 4 passes the usefulness filter. Free models are not used for tests (fakes are) or evaluations. Proposed by the author, reviewed in the conversation of 2026-12-16.
+
+**Reason.** One key reaches models from several vendors, which is exactly what the evaluation harness needs to choose a model by measurements rather than by reputation, and it reports the real cost of each call. The OpenAI-compatible API means no new SDK and no new adapter. Soniox offers a plain `POST /tts` returning MP3 for German and English at a low price, which fits the cached, short-clip design of ARCHITECTURE §6.2.
+
+**Alternatives.** OpenAI directly for chat and speech (one vendor, but one family of models to compare and a higher speech price). A free model for testing (rejected: tests must not call a network model, the free tier allows 50 requests a day without credits, while one evaluation run needs 88, free models change without notice, which breaks report comparability, and free providers are more likely to log the user's book texts). Anthropic or Google directly (each is one vendor again; both remain reachable through OpenRouter for comparison).
+
+**Consequences.** Structured-output support varies per provider endpoint, so `require_parameters` is mandatory, and the adapter's validation and second attempt remain the safety net. An extra network hop and OpenRouter's top-up fee are accepted. Soniox has no .NET SDK; the Slice 11 adapter uses `HttpClient` with the same resilience rules as explanations. `Type = OpenAI` stays available for a direct OpenAI account. Evaluations take `OPENROUTER_API_KEY` from the environment or the repository secret of the same name.

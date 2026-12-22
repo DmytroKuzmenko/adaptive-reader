@@ -40,6 +40,45 @@
         }
       }
     },
+    "/api/me/ai-usage": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "operationId": "GetAiUsage",
+        "parameters": [
+          {
+            "name": "month",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiUsageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "tags": [
@@ -726,6 +765,92 @@
   },
   "components": {
     "schemas": {
+      "AiUsageItemResponse": {
+        "required": [
+          "feature",
+          "model",
+          "providerCalls",
+          "cacheHits",
+          "inputTokens",
+          "outputTokens",
+          "estimatedCostUsd",
+          "latencyP50Ms",
+          "latencyP95Ms"
+        ],
+        "type": "object",
+        "properties": {
+          "feature": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "providerCalls": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cacheHits": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "estimatedCostUsd": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "latencyP50Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "latencyP95Ms": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "AiUsageResponse": {
+        "required": [
+          "month",
+          "items",
+          "estimatedCostUsd",
+          "costComplete"
+        ],
+        "type": "object",
+        "properties": {
+          "month": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiUsageItemResponse"
+            }
+          },
+          "estimatedCostUsd": {
+            "type": "number",
+            "format": "double"
+          },
+          "costComplete": {
+            "type": "boolean"
+          }
+        }
+      },
       "CreatedDocumentResponse": {
         "required": [
           "id",
@@ -1429,10 +1554,10 @@
       "name": "Health"
     },
     {
-      "name": "Auth"
+      "name": "Me"
     },
     {
-      "name": "Me"
+      "name": "Auth"
     },
     {
       "name": "Documents"

@@ -1,0 +1,41 @@
+name: Evaluate explanations
+
+# Manual only: a real-model run costs money (DECISIONS D17). Needs the repository secret OPENROUTER_API_KEY (D19).
+# The report is uploaded as an artifact; commit it to evals/reports/ if it should be kept.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Explanation model id on OpenRouter (vendor/model)
+        required: true
+      judge_model:
+        description: Judge model id (defaults to the explanation model)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Run the evaluation
+        env:
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MODEL: ${{ inputs.model }}
+          JUDGE_MODEL: ${{ inputs.judge_model || inputs.model }}
+        run: >
+          dotnet run --project evals/AdaptiveReader.Evals --configuration Release --
+          --provider openrouter --model "$MODEL" --judge-model "$JUDGE_MODEL" --out "$RUNNER_TEMP/report.md"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-report
+          path: ${{ runner.temp }}/report.md

@@ -1,6 +1,7 @@
 using AdaptiveReader.Core.Explanations;
 using AdaptiveReader.Core.Library;
 using AdaptiveReader.Core.Reading;
+using AdaptiveReader.Core.Usage;
 using AdaptiveReader.Core.Users;
 using AdaptiveReader.Core.Vocabulary;
 using Microsoft.EntityFrameworkCore;
@@ -24,6 +25,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<WordEncounter> WordEncounters => Set<WordEncounter>();
 
     public DbSet<GeneratedExplanation> GeneratedExplanations => Set<GeneratedExplanation>();
+
+    public DbSet<AiCacheHit> AiCacheHits => Set<AiCacheHit>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
