@@ -8,6 +8,9 @@ import { MatInputModule } from '@angular/material/input';
 export interface SaveDialogData {
   surfaceForm: string;
   sentenceText: string;
+  /** Prefill from the explanation's suggestion; the user confirms or edits it (DECISIONS D5). */
+  headword?: string;
+  note?: string;
 }
 
 export interface SaveDialogResult {
@@ -65,7 +68,7 @@ export class SaveDialog {
   private readonly ref = inject<MatDialogRef<SaveDialog, SaveDialogResult>>(MatDialogRef);
 
   protected readonly form = new FormGroup({
-    headword: new FormControl(this.data.surfaceForm, {
+    headword: new FormControl(this.data.headword ?? this.data.surfaceForm, {
       nonNullable: true,
       validators: [
         Validators.required,
@@ -73,7 +76,7 @@ export class SaveDialog {
         (c) => (HAS_LETTER.test(c.value as string) ? null : { letter: true }),
       ],
     }),
-    note: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
+    note: new FormControl(this.data.note ?? '', { nonNullable: true, validators: [Validators.maxLength(1000)] }),
   });
 
   protected submit(): void {

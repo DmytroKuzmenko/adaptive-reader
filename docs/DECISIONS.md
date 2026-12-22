@@ -148,13 +148,15 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 
 ## D15. `Microsoft.Extensions.AI` inside the explanation adapter; OpenAI in production, Ollama locally
 
+*Status: Accepted; the Ollama part is superseded by D18.*
+
 **Decision.** The real explanation adapter in `Providers` implements the domain interface `IExplanationProvider` (unchanged, D8) on top of `Microsoft.Extensions.AI` `IChatClient`. Configuration selects one chat backend at startup: `OpenAI` for the deployed instance, `Ollama` for key-less local development with a real model. Text-to-speech uses OpenAI as well. A second cloud backend (Anthropic Claude) may be added later only to compare models in the evaluation report (D17), never for runtime routing.
 
 **Reason.** `IChatClient` is the standard .NET abstraction for chat models: structured output, streaming, and usage data come through one API, and switching between a cloud and a local model is a registration change, not a second adapter. That makes the Ollama path almost free, which lets anyone who clones the repository see real explanations without a key. One vendor account covers chat and speech. The domain still knows nothing about any of this.
 
 **Alternatives.** A vendor SDK called directly in the adapter (simpler, but OpenAI-only and a second adapter for Ollama). Semantic Kernel (planner, plugins, and memory abstractions the product does not need). Anthropic as the only backend (no speech API, so two vendors from day one).
 
-**Consequences.** D8 stands: one domain interface, one adapter class, a fake in `Core`, selection by configuration. `Microsoft.Extensions.AI` packages are referenced only from `Providers`. Stored `Provider` and `Model` values distinguish OpenAI from Ollama rows. Behaviour differences between backends (structured-output support of the local model) are handled by the adapter's existing validation and retry, and are made visible by the evaluation report.
+**Consequences.** D8 stands: one domain interface, one adapter class, a fake in `Core`, selection by configuration. `Microsoft.Extensions.AI` packages are referenced only from `Providers`. As built (Slice 8), Ollama is reached through its OpenAI-compatible `/v1` endpoint with the same `Microsoft.Extensions.AI.OpenAI` client, so there is no second SDK; the OpenAI SDK's built-in retries are disabled so that the adapter's two-attempt policy is the only one. Stored `Provider` and `Model` values distinguish OpenAI from Ollama rows. Behaviour differences between backends (structured-output support of the local model) are handled by the adapter's existing validation and retry, and are made visible by the evaluation report.
 
 ## D16. OpenTelemetry for provider calls, added with the AI-quality slice
 
@@ -168,10 +170,20 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 
 ## D17. Offline evaluation harness in .NET, committed reports
 
-**Decision.** `evals/AdaptiveReader.Evals` is a console project that runs a versioned dataset of explanation cases through the real adapter (or the fake), applies deterministic checks and a versioned model-graded rubric, and writes a Markdown report to `evals/reports/`. CI runs it against the fake only; real-model runs are manual (`workflow_dispatch` with a secret, or locally against Ollama).
+**Decision.** `evals/AdaptiveReader.Evals` is a console project that runs a versioned dataset of explanation cases through the real adapter (or the fake), applies deterministic checks and a versioned model-graded rubric, and writes a Markdown report to `evals/reports/`. CI runs it against the fake only; real-model runs are manual (`workflow_dispatch` with a secret, or locally with the author's key).
 
 **Reason.** "The explanation is good" must be a measurable, repeatable claim, especially when changing the prompt version or the model. Keeping the harness in the same language and solution means it uses the production adapter and prompts, not a reimplementation, and the reports are reviewable in pull requests.
 
 **Alternatives.** An external evaluation tool (promptfoo and similar; a second toolchain and duplicated prompts). Asserting model output in `dotnet test` (non-deterministic, costs money on every push).
 
 **Consequences.** Every prompt-version bump comes with a new report. Datasets follow D13 (synthetic or provenance-noted public-domain text). The judge model's score is an aid, not ground truth; deterministic checks carry the pass/fail decision.
+
+## D18. Paid models only; no local model
+
+**Decision.** Explanations (and later speech) use paid API models with the author's key. The `Ollama` provider type, the `ollama` compose profile, and their documentation are removed. Development and tests without a key use the `Fake` provider. Supersedes the Ollama part of D15; `IChatClient` and the single OpenAI adapter stay.
+
+**Reason.** The author will use paid models for real reading, so a local backend would be code, configuration, and documentation that the product never runs. The verification in Slice 8 also showed that a small local model (3B) does not follow the prompt well enough to judge explanation quality, and that the Ollama image (about 8 GB) is heavy for a small server.
+
+**Alternatives.** Keep Ollama for key-less development (a real model without a key, but an unused second configuration path to maintain and document). A hosted free tier (still a key, and limits that make evaluations unreliable).
+
+**Consequences.** Someone who clones the repository sees the fake explanations until they configure a key; the README says so. Evaluations (D17) run against paid models with the author's key and report their cost. `BaseUrl` stays as an optional setting for another OpenAI-compatible endpoint, which costs nothing to keep and is covered by a test.

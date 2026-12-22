@@ -609,6 +609,119 @@
           }
         }
       }
+    },
+    "/api/explanations": {
+      "post": {
+        "tags": [
+          "Explanations"
+        ],
+        "operationId": "Explain",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/explanations/stream": {
+      "post": {
+        "tags": [
+          "Explanations"
+        ],
+        "operationId": "ExplainStream",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -786,6 +899,128 @@
           }
         }
       },
+      "ExplainRequest": {
+        "required": [
+          "sentenceId",
+          "selectedText",
+          "kind"
+        ],
+        "type": "object",
+        "properties": {
+          "sentenceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "selectedText": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "regenerate": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "ExplanationResponse": {
+        "required": [
+          "id",
+          "kind",
+          "selectedText",
+          "headword",
+          "partOfSpeech",
+          "meaningInContext",
+          "translation",
+          "targetLanguageExplanation",
+          "grammarNote",
+          "provider",
+          "model",
+          "promptVersion",
+          "cached",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "selectedText": {
+            "type": "string"
+          },
+          "headword": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "partOfSpeech": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "meaningInContext": {
+            "type": "string"
+          },
+          "translation": {
+            "type": "string"
+          },
+          "targetLanguageExplanation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "grammarNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "provider": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "promptVersion": {
+            "type": "string"
+          },
+          "cached": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeaturesResponse": {
+        "required": [
+          "explanations",
+          "speech"
+        ],
+        "type": "object",
+        "properties": {
+          "explanations": {
+            "type": "boolean"
+          },
+          "speech": {
+            "type": "boolean"
+          }
+        }
+      },
       "HealthResponse": {
         "required": [
           "status"
@@ -848,7 +1083,8 @@
       "MeResponse": {
         "required": [
           "id",
-          "explanationLanguage"
+          "explanationLanguage",
+          "features"
         ],
         "type": "object",
         "properties": {
@@ -858,6 +1094,9 @@
           },
           "explanationLanguage": {
             "type": "string"
+          },
+          "features": {
+            "$ref": "#/components/schemas/FeaturesResponse"
           }
         }
       },
@@ -1200,6 +1439,9 @@
     },
     {
       "name": "Vocabulary"
+    },
+    {
+      "name": "Explanations"
     }
   ]
 }

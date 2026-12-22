@@ -22,7 +22,8 @@ import { FONT_SIZE_STEPS, FontSizeSetting, FontSizeStep } from './font-size';
 import { groupParagraphs } from './paragraphs';
 import { SaveDialog, SaveDialogData, SaveDialogResult } from './save-dialog';
 import { ReaderSelection, phraseFromSelection, wordFromTarget } from './selection';
-import { SelectionSheet, SelectionSheetAction, SelectionSheetData } from './selection-sheet';
+import { SelectionSheet, SelectionSheetData, SelectionSheetResult } from './selection-sheet';
+import { Session } from '../../core/auth/session';
 import { Segment, segmentSentence } from './tokens';
 
 export const PROGRESS_INTERVAL_MS = 2000;
@@ -59,6 +60,7 @@ export class ReaderPage {
   private readonly bottomSheet = inject(MatBottomSheet);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly session = inject(Session);
   protected readonly fontSize = inject(FontSizeSetting);
 
   /** Route parameters (bound through `withComponentInputBinding`). */
@@ -227,23 +229,37 @@ export class ReaderPage {
     this.selected.set(selection);
     // The sheet replaces the native selection menu on phones.
     window.getSelection()?.removeAllRanges();
+    const sentenceText = this.sentenceText(selection.sentenceId);
     this.bottomSheet
-      .open<SelectionSheet, SelectionSheetData, SelectionSheetAction>(SelectionSheet, {
-        data: { text: selection.text, saved: this.isSaved(selection), canSave: HAS_LETTER.test(selection.text) },
+      .open<SelectionSheet, SelectionSheetData, SelectionSheetResult>(SelectionSheet, {
+        data: {
+          sentenceId: selection.sentenceId,
+          sentenceText,
+          text: selection.text,
+          kind: selection.kind,
+          saved: this.isSaved(selection),
+          canSave: HAS_LETTER.test(selection.text),
+          explanations: this.session.me()?.features.explanations ?? false,
+          targetLanguage: this.doc()?.language ?? 'en',
+        },
       })
       .afterDismissed()
-      .subscribe((action) => {
-        if (action === 'save') this.save(selection);
+      .subscribe((result) => {
+        if (result?.action === 'save') this.save(selection, result);
         else this.selected.set(undefined);
       });
   }
 
-  private save(selection: ReaderSelection): void {
+  private sentenceText(sentenceId: string): string {
+    return this.current()?.sentences.find((s) => s.id === sentenceId)?.text ?? '';
+  }
+
+  private save(selection: ReaderSelection, prefill: SelectionSheetResult): void {
     const language = this.doc()?.language ?? '';
-    const sentenceText = this.current()?.sentences.find((s) => s.id === selection.sentenceId)?.text ?? '';
+    const sentenceText = this.sentenceText(selection.sentenceId);
     this.dialog
       .open<SaveDialog, SaveDialogData, SaveDialogResult>(SaveDialog, {
-        data: { surfaceForm: selection.text, sentenceText },
+        data: { surfaceForm: selection.text, sentenceText, headword: prefill.headword, note: prefill.note },
         width: '32rem',
       })
       .afterClosed()

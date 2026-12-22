@@ -1,58 +1,139 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from '@angular/material/bottom-sheet';
 import { MatIconModule } from '@angular/material/icon';
+import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { Subscription } from 'rxjs';
+import { Explanation, ExplanationKind } from '../../core/api/api-types';
+import { ExplanationsApi } from '../../core/api/explanations-api';
+import { toAppError } from '../../core/errors/problem-details';
 
 export interface SelectionSheetData {
+  sentenceId: string;
+  sentenceText: string;
   text: string;
+  kind: 'word' | 'phrase';
   /** The selection equals a surface form already saved from this sentence. */
   saved: boolean;
-  /** Headwords and phrases can be saved; a selection without a letter cannot (MVP_SPEC edge cases). */
+  /** Words and phrases with a letter can be saved (MVP_SPEC edge cases). */
   canSave: boolean;
+  /** `features.explanations` from `GET /api/me` (MVP_SPEC S15). */
+  explanations: boolean;
+  /** For the label of the simple paraphrase, e.g. "Auf Deutsch". */
+  targetLanguage: string;
 }
 
-export type SelectionSheetAction = 'save';
+/** Saving, optionally prefilled from the explanation (only an explicit save copies AI output, ARCHITECTURE §5). */
+export interface SelectionSheetResult {
+  action: 'save';
+  headword?: string;
+  note?: string;
+}
+
+interface Row {
+  name: string;
+  label: string;
+  value: string;
+}
+
+type ExplanationState =
+  | { status: 'idle' }
+  | { status: 'streaming'; fields: Record<string, string | null> }
+  | { status: 'done'; explanation: Explanation }
+  | { status: 'error'; message: string };
 
 /**
- * The action sheet for a selection (MVP_SPEC S9). Explain and Listen arrive with their slices; until then the sheet
- * offers only saving.
+ * The action sheet for a selection (MVP_SPEC S9, S12): explain the selection or its whole sentence, with the fields
+ * appearing as the model writes them; save words and phrases. *Listen* arrives with Slice 11.
  */
 @Component({
   selector: 'app-selection-sheet',
-  imports: [MatButtonModule, MatIconModule],
-  template: `
-    <p class="selected" lang="">{{ data.text }}</p>
-    <div class="actions">
-      @if (data.saved) {
-        <button mat-stroked-button type="button" disabled><mat-icon>check</mat-icon>Saved</button>
-      } @else {
-        <button mat-flat-button type="button" [disabled]="!data.canSave" (click)="choose('save')">
-          <mat-icon>bookmark_add</mat-icon>Save to Learning
-        </button>
-      }
-      <button mat-button type="button" (click)="close()">Close</button>
-    </div>
-  `,
-  styles: `
-    .selected {
-      margin: 8px 0 16px;
-      font: var(--mat-sys-title-large);
-      overflow-wrap: anywhere;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      padding-bottom: 8px;
-    }
-  `,
+  imports: [MatButtonModule, MatIconModule, MatProgressBarModule],
+  templateUrl: './selection-sheet.html',
+  styleUrl: './selection-sheet.scss',
 })
 export class SelectionSheet {
   protected readonly data = inject<SelectionSheetData>(MAT_BOTTOM_SHEET_DATA);
-  private readonly ref = inject<MatBottomSheetRef<SelectionSheet, SelectionSheetAction>>(MatBottomSheetRef);
+  private readonly ref = inject<MatBottomSheetRef<SelectionSheet, SelectionSheetResult>>(MatBottomSheetRef);
+  private readonly api = inject(ExplanationsApi);
+  private readonly destroyRef = inject(DestroyRef);
 
-  protected choose(action: SelectionSheetAction): void {
-    this.ref.dismiss(action);
+  protected readonly selection = signal<{ text: string; kind: ExplanationKind }>({ text: this.data.text, kind: this.data.kind });
+  protected readonly state = signal<ExplanationState>({ status: 'idle' });
+  private running?: Subscription;
+
+  protected readonly isSentence = computed(() => this.selection().kind === 'sentence');
+
+  protected readonly rows = computed<Row[]>(() => {
+    const state = this.state();
+    const values: Record<string, unknown> =
+      state.status === 'done' ? { ...state.explanation } : state.status === 'streaming' ? state.fields : {};
+    const labels: [string, string][] = [
+      ['headword', 'Headword'],
+      ['partOfSpeech', 'Part of speech'],
+      ['meaningInContext', 'Meaning here'],
+      ['translation', 'Translation'],
+      ['targetLanguageExplanation', this.data.targetLanguage === 'de' ? 'Auf Deutsch' : 'In simple English'],
+      ['grammarNote', 'Grammar'],
+    ];
+    return labels.flatMap(([name, label]) => {
+      const value = values[name];
+      return typeof value === 'string' && value ? [{ name, label, value }] : [];
+    });
+  });
+
+  protected readonly explanation = computed(() => {
+    const state = this.state();
+    return state.status === 'done' ? state.explanation : undefined;
+  });
+
+  protected explain(regenerate = false): void {
+    this.running?.unsubscribe();
+    this.state.set({ status: 'streaming', fields: {} });
+    const { text, kind } = this.selection();
+    this.running = this.api
+      .stream({ sentenceId: this.data.sentenceId, selectedText: text, kind, regenerate })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (event) => {
+          switch (event.type) {
+            case 'field':
+              this.state.update((s) => (s.status === 'streaming' ? { ...s, fields: { ...s.fields, [event.name]: event.value } } : s));
+              break;
+            case 'reset':
+              this.state.set({ status: 'streaming', fields: {} });
+              break;
+            case 'done':
+              this.state.set({ status: 'done', explanation: event.explanation });
+              break;
+            case 'error':
+              this.state.set({ status: 'error', message: event.message });
+              break;
+          }
+        },
+        error: (failure: unknown) => this.state.set({ status: 'error', message: toAppError(failure).message }),
+        complete: () =>
+          this.state.update((s) =>
+            s.status === 'streaming' ? { status: 'error', message: 'The explanation stopped. Try again.' } : s,
+          ),
+      });
+  }
+
+  /** MVP_SPEC S9: the *Sentence* button selects the whole sentence (and explains it when explanations are on). */
+  protected selectSentence(): void {
+    this.selection.set({ text: this.data.sentenceText, kind: 'sentence' });
+    if (this.data.explanations) this.explain();
+    else this.state.set({ status: 'idle' });
+  }
+
+  protected save(): void {
+    const explanation = this.explanation();
+    this.ref.dismiss(
+      explanation
+        ? { action: 'save', headword: explanation.headword ?? undefined, note: explanation.meaningInContext }
+        : { action: 'save' },
+    );
   }
 
   protected close(): void {

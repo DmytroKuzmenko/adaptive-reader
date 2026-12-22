@@ -221,15 +221,14 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 8 ☐ Contextual explanation: structured, streamed, cached
+## Slice 8 ☑ Contextual explanation: structured, streamed, cached
 
 **User-visible outcome.** *Explain* on a word, phrase, or sentence shows a structured explanation in the reader; the fields appear progressively while the model is still writing. The same selection in the same sentence is instant the second time. *Save to Learning* from the explanation prefills headword and note. Sentence selection (long press) is added. Explanations are written in the user's explanation language (S15); the author uses Russian, the demo uses English.
 
 **Backend.**
 - `Explanations` module: contracts from ARCHITECTURE §6.1, `ExplanationPrompts` v1, `ExplanationCacheKey`, `GeneratedExplanation`, `ExplanationService` (context building with the 2,000-character cap, lookup, validation, storage, `regenerate`), `FakeExplanationProvider` (also streams its canned result in several chunks).
 - `POST /api/explanations` (complete JSON) and `POST /api/explanations/stream` (Server-Sent Events, same request body and the same caching/storage semantics, event contract in MVP_SPEC S12). `GET /api/me` gains `features`.
-- Step 2 of the slice: the real adapter in `Providers`, built on `Microsoft.Extensions.AI` `IChatClient` (D15). One adapter class implements `IExplanationProvider`; configuration selects the chat backend: `OpenAI` (production) or `Ollama` (local, key-less development with a real model). The adapter owns the resilience policy around the whole operation (max two attempts, 30 s per attempt, retry only on transient HTTP/network failure or invalid structured output; no separate `HttpClient` retry handler), requests JSON-schema structured output, captures token usage and the model from the response, and validates options on startup. Behind `Providers:Explanation:Type`.
-- `compose.yaml` gains an `ollama` service under an `ollama` profile; README documents pulling a small model and switching `Providers:Explanation:Type` to `Ollama`.
+- Step 2 of the slice: the real adapter in `Providers`, built on `Microsoft.Extensions.AI` `IChatClient` (D15). One adapter class implements `IExplanationProvider`; configuration selects `Fake` or `OpenAI` (a paid model; D18). The adapter owns the resilience policy around the whole operation (max two attempts, 30 s per attempt, retry only on transient HTTP/network failure or invalid structured output; no separate `HttpClient` retry handler), requests JSON-schema structured output, captures token usage and the model from the response, and validates options on startup. Behind `Providers:Explanation:Type`.
 
 **Frontend.** Explanation panel in the action-sheet flow: fields render as stream events arrive, then the final validated result replaces the partial view; loading, error with *Retry*, `cached` badge for debugging, *Regenerate*, and prefilled save. Long-press sentence selection and the *Sentence* button.
 
@@ -240,7 +239,17 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Integration with the fake: first call `cached: false`, second `cached: true`, fake invoked once; the stream endpoint emits `field` events then `done`, and a cached hit emits only `done`; the same selection on an identical sentence in a second document calls the fake again; deleting the document removes its explanations; `regenerate` stores a second row; sentence kind requires the full sentence text; provider failure → 503 (or an `error` event on the stream) and no row.
 - Provider adapter: request construction (schema, explanation language, context) and response parsing against a stubbed `IChatClient` and recorded fixtures; error mapping for 429/5xx/timeout; exactly two attempts on a transient failure and on invalid JSON, one attempt on a non-transient failure; a retried stream emits `reset` before the second attempt.
 
-**Acceptance criteria.** S12 in full; S9 sentence selection; S15 `features.explanations`. Works end to end against a local Ollama model without any API key.
+**Acceptance criteria.** S12 in full; S9 sentence selection; S15 `features.explanations`. Works end to end against a real model through the same adapter (verified with an OpenAI-compatible server; D18 removed the local-model option afterwards).
+
+**Status.** Implemented on branch `slice-8-explanations` (stacked on Slice 7). Notes:
+- `IExplanationProvider` has one method, `StreamAsync` (chunks, `Reset`, `Completed`); `ExplanationService` turns the stream into `field`/`reset`/`done`/`error` events, extracting fields from partial JSON with `Utf8JsonReader` in non-final mode, and the non-streaming endpoint reads the same events. SSE uses .NET 10 `TypedResults.ServerSentEvents`; the client reads it through `HttpClient` download progress so the 401 interceptor still applies.
+- `ChatClientExplanationProvider` (Providers) implements the two-attempt policy around the whole streamed operation with a per-attempt timeout; `OpenAIChatClientFactory` builds the OpenAI `IChatClient` (optionally for another OpenAI-compatible `BaseUrl`), with the SDK's own retries off. Packages: `Microsoft.Extensions.AI.OpenAI` 11.0.1 (not the 11.1.0 published two days before the slice). An `ollama` compose profile was added and then removed again in the same slice (D18).
+- **Ollama removed (D18, at the author's request):** only paid models will be used, so the `Ollama` type, the compose profile, and their docs and test are gone; `Fake` stays for development and tests.
+- Long-press sentence selection is not implemented; the *Sentence* button is (MVP_SPEC S9 explains why).
+- **OpenAI model not chosen yet**: no API key was available while building the slice. The model is plain configuration; choose it when a key exists, and let the Slice 9 evaluation report confirm the choice.
+- Real-model check: the Ollama image needs about 8 GB, too much for the shared verification machine (95 % disk), so a llama.cpp server, which offers the same OpenAI-compatible API with `json_schema` output, ran Qwen2.5-3B-Instruct (Q4_K_M) as `Type=Ollama` behind the production compose stack. Streaming worked end to end (first field after about 4 s, complete after 13–18 s on 8 CPU cores, cached repeat in 37 ms, save prefilled from the explanation). Quality of the 3B model was poor (whole-sentence translations, the German paraphrase written in Russian, an inflected headword); a prompt clarification (explain only the selection, the language of each field) improved focus. This is the motivating example for the Slice 9 evaluation set. The model and images were removed afterwards.
+- Tests: Core 206 (context capping, cache key stability and sensitivity, output validation, partial-field extraction), Api 148 (adapter: chunks/usage/model, request contents, retries on invalid output and on 408/429/503, no retry on 400/401/404, per-attempt timeout, caller cancellation; the real OpenAI client against a stub handler with a recorded stream: request body with `json_schema`, usage from the final chunk, exactly two requests after a 429, a configured base URL; endpoints with the fake: cache hit, explanation language and metadata, other document, regenerate, sentence kind, deletion cascade, validation codes, provider failure 503 with nothing stored, stream order, cached stream, error stream, features), web 98 (SSE parser, sheet streaming/reset/done/error/retry/regenerate/prefill/sentence/feature off).
+- New error codes: `invalid_kind`, `invalid_selection`, `selection_not_in_sentence`, `sentence_text_mismatch`, `explanation_unavailable`.
 
 **Depends on.** Slice 7.
 
@@ -270,7 +279,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Unit: cost calculation and missing-price handling; each deterministic check on hand-written passing and failing outputs; report rendering from a fixed result set.
 - Integration: `ai-usage` aggregates seeded explanation rows correctly and only for the current user; cache hits are counted from requests, not rows.
 
-**Acceptance criteria.** S16 for explanations. One committed report for the configured production model and one for a local Ollama model, compared in a short paragraph in `evals/README.md`. `dotnet test` and CI never call a real provider.
+**Acceptance criteria.** S16 for explanations. One committed report for the configured paid model (with the author's API key), with a short reading of the results in `evals/README.md`; a second paid model may be compared in the same format (D15). `dotnet test` and CI never call a real provider.
 
 **Depends on.** Slice 8.
 
@@ -331,7 +340,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 **Database.** Only if a real-use bug requires it.
 
-**Infrastructure.** README rewritten for a two-minute reviewer: an animated GIF of select → streamed explanation → save → listen, an architecture diagram, an *AI engineering* section (provider boundary, structured output, streaming, caching, prompt versioning, cost tracking, evaluation report with model comparison), screenshots from the sample documents, CI badges; verify a fresh clone follows README to a running app with `docker compose` and no API key (fake or Ollama).
+**Infrastructure.** README rewritten for a two-minute reviewer: an animated GIF of select → streamed explanation → save → listen, an architecture diagram, an *AI engineering* section (provider boundary, structured output, streaming, caching, prompt versioning, cost tracking, evaluation report with model comparison), screenshots from the sample documents, CI badges; verify a fresh clone follows README to a running app with `docker compose` and no API key (fake provider).
 
 **Tests.** Fill gaps found in a coverage review of the acceptance criteria; no new test tooling.
 
@@ -346,7 +355,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 ## Portfolio readiness
 
 - **After Slice 5** the project is a credible, deployed full-stack application with tests, CI, Docker, and real daily use, but it is only a reader.
-- **After Slice 9 (checkpoint)** it demonstrates the core engineering argument and the AI-engineering skills a reviewer looks for: deterministic state separated from stored, versioned AI output behind a provider boundary; structured output with validation and bounded retries; streaming to the UI; caching; token and cost accounting; OpenTelemetry for provider calls; a fake for tests and a local model for key-less development; a committed evaluation report comparing models. The README is updated at this point already (short version of the Slice 12 README).
+- **After Slice 9 (checkpoint)** it demonstrates the core engineering argument and the AI-engineering skills a reviewer looks for: deterministic state separated from stored, versioned AI output behind a provider boundary; structured output with validation and bounded retries; streaming to the UI; caching; token and cost accounting; OpenTelemetry for provider calls; a fake for tests and development without a key; a committed evaluation report comparing models. The README is updated at this point already (short version of the Slice 12 README).
 - **After Slice 12** it is complete as a Senior .NET full-stack + AI-integration portfolio project (Roadmap Checkpoint A), with a public read-only demo.
 - Everything after Slice 12 lives in [ROADMAP.md](ROADMAP.md) as *candidates* and passes the usefulness filter described there before it becomes a slice.
 
@@ -356,7 +365,7 @@ Only decisions that materially affect implementation are listed. Each has a defa
 
 | # | Decision | Why it matters | Recommended default | Safe to start coding? |
 |---|---|---|---|---|
-| 1 | Which LLM vendor and model for explanations | Determines the chat backend behind the adapter and the account to create | **Decided (D15):** `Microsoft.Extensions.AI` `IChatClient` in the adapter; OpenAI as the production backend, Ollama for key-less local development. A second cloud backend (Anthropic Claude) may be added later *only* to compare models in the evaluation report. The concrete model is chosen at the start of Slice 8 from current pricing and an initial eval run, not fixed here. | Yes. Decide the model at the start of Slice 8. |
+| 1 | Which LLM vendor and model for explanations | Determines the chat backend behind the adapter and the account to create | **Decided (D15):** `Microsoft.Extensions.AI` `IChatClient` in the adapter; OpenAI (a paid model) as the only real backend; `Fake` without a key (D18). A second cloud backend (Anthropic Claude) may be added later *only* to compare models in the evaluation report. The concrete model is chosen at the start of Slice 8 from current pricing and an initial eval run, not fixed here. | Yes. Decide the model at the start of Slice 8. |
 | 2 | Which TTS vendor | Determines the second adapter, voice quality for German, and cost | **Decided:** OpenAI text-to-speech, keeping one vendor account for chat and speech. Re-evaluate only if German voice quality disappoints in daily use. | Yes. Needed only in the second half of Slice 11. |
 | 3 | Explanation language default | Prefills prompts and the settings page | `en`, changeable in settings. If the author prefers explanations in their native language, set it there; no code change. | Yes. |
 | 4 | Deployment target | Affects the reverse-proxy note and backup instructions in Slice 5, nothing in code | A small VPS running Docker Compose with Caddy in front. | Yes. Slice 5 documents whatever target is chosen. |

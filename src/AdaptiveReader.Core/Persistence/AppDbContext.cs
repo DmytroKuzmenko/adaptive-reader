@@ -1,3 +1,4 @@
+using AdaptiveReader.Core.Explanations;
 using AdaptiveReader.Core.Library;
 using AdaptiveReader.Core.Reading;
 using AdaptiveReader.Core.Users;
@@ -21,6 +22,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<VocabularyItem> VocabularyItems => Set<VocabularyItem>();
 
     public DbSet<WordEncounter> WordEncounters => Set<WordEncounter>();
+
+    public DbSet<GeneratedExplanation> GeneratedExplanations => Set<GeneratedExplanation>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);

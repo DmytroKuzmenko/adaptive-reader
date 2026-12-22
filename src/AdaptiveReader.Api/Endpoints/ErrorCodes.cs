@@ -32,6 +32,11 @@ public static class ErrorCodes
     public const string NoteTooLong = "note_too_long";
     public const string SurfaceFormNotInSentence = "surface_form_not_in_sentence";
     public const string LanguageMismatch = "language_mismatch";
+    public const string InvalidKind = "invalid_kind";
+    public const string InvalidSelection = "invalid_selection";
+    public const string SelectionNotInSentence = "selection_not_in_sentence";
+    public const string SentenceTextMismatch = "sentence_text_mismatch";
+    public const string ExplanationUnavailable = "explanation_unavailable";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -85,6 +90,12 @@ internal static class Problems
             title: $"The file is larger than {maxBytes / (1024 * 1024)} MB.",
             statusCode: status,
             extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.FileTooLarge });
+
+    public static IResult ExplanationUnavailable() =>
+        Results.Problem(
+            title: "The explanation service is unavailable. Try again.",
+            statusCode: StatusCodes.Status503ServiceUnavailable,
+            extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.ExplanationUnavailable });
 
     public static IResult DatabaseUnavailable() =>
         Results.Problem(

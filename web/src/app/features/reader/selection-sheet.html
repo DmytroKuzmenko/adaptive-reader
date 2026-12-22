@@ -1,0 +1,58 @@
+<p class="selected" [class.sentence]="isSentence()">{{ selection().text }}</p>
+
+<div class="actions">
+  @if (data.explanations && state().status === 'idle') {
+    <button mat-flat-button type="button" (click)="explain()"><mat-icon>lightbulb</mat-icon>Explain</button>
+  }
+  @if (!isSentence()) {
+    <button mat-stroked-button type="button" (click)="selectSentence()"><mat-icon>notes</mat-icon>Sentence</button>
+    @if (data.saved) {
+      <button mat-stroked-button type="button" disabled><mat-icon>check</mat-icon>Saved</button>
+    } @else {
+      <!-- With explanations on, Explain is the primary action; otherwise saving is. -->
+      @if (data.explanations) {
+        <button mat-stroked-button type="button" [disabled]="!data.canSave" (click)="save()">
+          <mat-icon>bookmark_add</mat-icon>Save to Learning
+        </button>
+      } @else {
+        <button mat-flat-button type="button" [disabled]="!data.canSave" (click)="save()">
+          <mat-icon>bookmark_add</mat-icon>Save to Learning
+        </button>
+      }
+    }
+  }
+  <button mat-button type="button" (click)="close()">Close</button>
+</div>
+
+@if (state().status !== 'idle') {
+  <section class="explanation" aria-live="polite" aria-label="Explanation">
+    @if (state().status === 'streaming') {
+      <mat-progress-bar mode="indeterminate" aria-label="Explaining" />
+    }
+    <dl>
+      @for (row of rows(); track row.name) {
+        <div class="row" [class.headword]="row.name === 'headword'">
+          <dt>{{ row.label }}</dt>
+          <dd>{{ row.value }}</dd>
+        </div>
+      }
+    </dl>
+    @switch (state().status) {
+      @case ('error') {
+        <div class="problem" role="alert">
+          <p>{{ $any(state()).message }}</p>
+          <button mat-stroked-button type="button" (click)="explain()">Retry</button>
+        </div>
+      }
+      @case ('done') {
+        <div class="meta">
+          @if (explanation()?.cached) {
+            <span class="badge" title="Served from storage, no model call">cached</span>
+          }
+          <span class="model">{{ explanation()?.model }} · {{ explanation()?.promptVersion }}</span>
+          <button mat-button type="button" (click)="explain(true)"><mat-icon>refresh</mat-icon>Regenerate</button>
+        </div>
+      }
+    }
+  </section>
+}

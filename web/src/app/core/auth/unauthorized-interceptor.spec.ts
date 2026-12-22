@@ -17,7 +17,7 @@ function setup() {
 describe('unauthorizedInterceptor', () => {
   it('forgets the session and goes to the login page on 401', () => {
     const { http, backend, session, navigate } = setup();
-    session.set({ id: 'u', explanationLanguage: 'en' });
+    session.set({ id: 'u', explanationLanguage: 'en', features: { explanations: true, speech: false } });
     let failed = false;
     http.get('/api/documents').subscribe({ error: () => (failed = true) });
 

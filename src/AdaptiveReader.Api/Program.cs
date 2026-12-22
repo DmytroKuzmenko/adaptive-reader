@@ -1,9 +1,11 @@
 using System.Threading.RateLimiting;
 using AdaptiveReader.Api.Auth;
 using AdaptiveReader.Api.Endpoints;
+using AdaptiveReader.Core.Explanations;
 using AdaptiveReader.Core.Persistence;
 using AdaptiveReader.Core.Users;
 using AdaptiveReader.Core.Vocabulary;
+using AdaptiveReader.Providers.Explanations;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -99,6 +101,31 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, ClaimsCurrentUser>();
 builder.Services.AddScoped<VocabularyService>();
 
+// --- Explanations (MVP_SPEC S12, ARCHITECTURE §6.1, DECISIONS D15) -----------------------------------------------
+
+var explanationOptions = builder.Configuration.GetSection(ExplanationOptions.SectionName).Get<ExplanationOptions>() ?? new ExplanationOptions();
+var explanationError = ValidateExplanationOptions(explanationOptions);
+if (explanationError is not null)
+{
+    throw new InvalidOperationException($"Invalid {ExplanationOptions.SectionName} configuration: {explanationError}");
+}
+
+builder.Services.AddSingleton(explanationOptions);
+builder.Services.AddSingleton(new ExplanationAvailability(
+    !explanationOptions.IsFake || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")));
+if (explanationOptions.IsFake)
+{
+    builder.Services.AddSingleton<FakeExplanationProvider>();
+    builder.Services.AddSingleton<IExplanationProvider>(services => services.GetRequiredService<FakeExplanationProvider>());
+}
+else
+{
+    builder.Services.AddSingleton(_ => OpenAIChatClientFactory.Create(explanationOptions));
+    builder.Services.AddSingleton<IExplanationProvider, ChatClientExplanationProvider>();
+}
+
+builder.Services.AddScoped<ExplanationService>();
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -190,6 +217,7 @@ app.MapAuthEndpoints();
 app.MapMeEndpoints();
 app.MapDocumentEndpoints();
 app.MapVocabularyEndpoints();
+app.MapExplanationEndpoints();
 
 if (hostsSpa)
 {
@@ -203,6 +231,28 @@ if (hostsSpa)
 }
 
 app.Run();
+
+static string? ValidateExplanationOptions(ExplanationOptions options)
+{
+    if (options.Type is not ("Fake" or "OpenAI"))
+    {
+        return "Type must be Fake or OpenAI.";
+    }
+
+    if (options.TimeoutSeconds is < 1 or > 120)
+    {
+        return "TimeoutSeconds must be between 1 and 120.";
+    }
+
+    if (!options.IsFake && string.IsNullOrWhiteSpace(options.Model))
+    {
+        return "Model is required for a real provider.";
+    }
+
+    return options.Type == "OpenAI" && string.IsNullOrWhiteSpace(options.ApiKey)
+        ? "ApiKey is required for OpenAI (dotnet user-secrets or the Providers__Explanation__ApiKey variable)."
+        : null;
+}
 
 static Task WriteProblemAsync(HttpContext context, int status, string title, string code)
 {
