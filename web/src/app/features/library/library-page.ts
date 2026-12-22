@@ -14,6 +14,7 @@ import { DocumentSummary } from '../../core/api/api-types';
 import { AccountApi } from '../../core/api/account-api';
 import { DocumentsApi } from '../../core/api/documents-api';
 import { Session } from '../../core/auth/session';
+import { DemoMode } from '../../core/demo/demo-mode';
 import { toAppError } from '../../core/errors/problem-details';
 import { ConfirmDeleteDialog } from './dialogs/confirm-delete-dialog';
 import { RenameDialog } from './dialogs/rename-dialog';
@@ -39,6 +40,7 @@ export class LibraryPage {
   private readonly account = inject(AccountApi);
   private readonly session = inject(Session);
   private readonly router = inject(Router);
+  protected readonly demo = inject(DemoMode);
 
   protected readonly documents = rxResource({ stream: () => this.api.list() });
   protected readonly busy = signal(false);

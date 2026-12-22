@@ -24,6 +24,7 @@ import { SaveDialog, SaveDialogData, SaveDialogResult } from './save-dialog';
 import { ReaderSelection, phraseFromSelection, wordFromTarget } from './selection';
 import { SelectionSheet, SelectionSheetData, SelectionSheetResult } from './selection-sheet';
 import { Session } from '../../core/auth/session';
+import { DemoMode } from '../../core/demo/demo-mode';
 import { Segment, segmentSentence } from './tokens';
 
 export const PROGRESS_INTERVAL_MS = 2000;
@@ -51,6 +52,7 @@ interface Position {
     RouterLink,
   ],
   templateUrl: './reader-page.html',
+  host: { '(document:keydown)': 'onKey($event)' },
   styleUrl: './reader-page.scss',
 })
 export class ReaderPage {
@@ -61,6 +63,7 @@ export class ReaderPage {
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly session = inject(Session);
+  private readonly demo = inject(DemoMode);
   protected readonly fontSize = inject(FontSizeSetting);
 
   /** `#<sentenceId>` from a link such as the vocabulary page's *Open in reader* (MVP_SPEC S11). */
@@ -176,7 +179,8 @@ export class ReaderPage {
       const sender = new ThrottledSender<Position>(
         (position) => {
           this.saved = { documentId, ...position };
-          this.api.saveProgress(documentId, position).subscribe({ error: () => undefined });
+          // The public demo keeps no progress on the server (MVP_SPEC S17).
+          if (!this.demo.enabled()) this.api.saveProgress(documentId, position).subscribe({ error: () => undefined });
         },
         PROGRESS_INTERVAL_MS,
         (a, b) => a.sentenceId === b.sentenceId,
@@ -252,10 +256,11 @@ export class ReaderPage {
           text: selection.text,
           kind: selection.kind,
           savedItemId: this.savedItemId(selection),
-          canSave: HAS_LETTER.test(selection.text),
+          canSave: HAS_LETTER.test(selection.text) && !this.demo.enabled(),
           explanations: this.session.me()?.features.explanations ?? false,
           speech: this.session.me()?.features.speech ?? false,
           targetLanguage: this.doc()?.language ?? 'en',
+          demo: this.demo.enabled(),
         },
       })
       .afterDismissed()
@@ -302,6 +307,20 @@ export class ReaderPage {
         },
         complete: () => this.selected.set(undefined),
       });
+  }
+
+  /** Desktop: left and right arrows move between sections, unless the user is typing or a sheet or dialog is open. */
+  protected onKey(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || this.selected()) return;
+    const target = event.target as HTMLElement | null;
+    if (target?.closest?.('input, textarea, select, [contenteditable="true"], .cdk-overlay-container')) return;
+    const current = this.current();
+    const next = event.key === 'ArrowLeft' ? current?.previousSectionId : current?.nextSectionId;
+    if (current && next) {
+      event.preventDefault();
+      void this.router.navigate(['/read', current.documentId, next]);
+    }
   }
 
   protected setFontSize(step: FontSizeStep): void {

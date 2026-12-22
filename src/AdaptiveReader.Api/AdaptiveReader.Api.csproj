@@ -19,7 +19,7 @@
 
   <ItemGroup>
     <!-- Sample texts used by the development seed; copied next to the binaries (and into publish output). -->
-    <Content Include="..\..\samples\**\*.md" Link="samples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\samples\**\*.md;..\..\samples\demo-warmup.json" Link="samples\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

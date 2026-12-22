@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth-guard';
+import { unsavedImportGuard } from './features/import/unsaved-import-guard';
 
 export const routes: Routes = [
   {
@@ -22,6 +23,7 @@ export const routes: Routes = [
         path: 'library/add',
         title: 'Add text · Adaptive Reader',
         loadComponent: () => import('./features/import/import-page').then((m) => m.ImportPage),
+        canDeactivate: [unsavedImportGuard],
       },
       {
         path: 'read/:documentId',

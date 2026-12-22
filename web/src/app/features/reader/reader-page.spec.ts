@@ -266,3 +266,48 @@ describe('ReaderPage jump to a sentence (MVP_SPEC S11)', () => {
   });
 });
 
+describe('ReaderPage keyboard and demo (Slice 12)', () => {
+  async function opened() {
+    const result = setup('s0');
+    result.http.expectOne(`/api/documents/${docId}`).flush(detail);
+    result.http.expectOne(`/api/documents/${docId}/sections/s0`).flush(section0);
+    await result.fixture.whenStable();
+    result.fixture.detectChanges();
+    return result;
+  }
+
+  const press = (key: string, target: EventTarget = document.body) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+  it('moves to the next section with the right arrow, and not from a text field', async () => {
+    const { http } = await opened();
+    http.match(`/api/documents/${docId}/progress`);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    const input = document.createElement('input');
+    document.body.append(input);
+    press('ArrowRight', input);
+    expect(navigate).not.toHaveBeenCalled();
+
+    press('ArrowLeft'); // no previous section
+    press('ArrowRight');
+    expect(navigate).toHaveBeenCalledExactlyOnceWith(['/read', docId, 's1']);
+    input.remove();
+  });
+
+  it('sends no reading progress in the demo', async () => {
+    const { DemoMode } = await import('../../core/demo/demo-mode');
+    const result = setup('s0');
+    const demo = TestBed.inject(DemoMode);
+    demo.load().subscribe();
+    result.http.expectOne('/api/demo').flush({ enabled: true, repositoryUrl: null });
+    result.http.expectOne(`/api/documents/${docId}`).flush(detail);
+    result.http.expectOne(`/api/documents/${docId}/sections/s0`).flush(section0);
+    await result.fixture.whenStable();
+    result.fixture.detectChanges();
+    await result.fixture.whenStable();
+
+    result.http.expectNone(`/api/documents/${docId}/progress`);
+  });
+});
+

@@ -353,7 +353,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 12 ☐ Polish, demo mode, and portfolio readiness
+## Slice 12 ◐ Polish, demo mode, and portfolio readiness
 
 **User-visible outcome.** The app is pleasant enough to use every day, and the repository explains itself to a reviewer.
 
@@ -372,6 +372,16 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 **Tests.** Integration: demo mode (S17) blocks every write endpoint with 403 and never calls a provider on a cache miss.
 
 **Acceptance criteria.** Demo instance deployed from the same image with `Demo:Enabled=true`. Every story S1–S17 is demonstrable on the sample documents; README's run and deploy instructions verified from a clean checkout.
+
+**Status (2026-12-23).** Implemented and verified locally; it stays ◐ until the demo is warmed up with real providers and deployed publicly, and the README gets the animated GIF of a real streamed explanation (both need the OpenRouter and Soniox keys). Notes:
+- Demo mode as in MVP_SPEC S17 and D20: `Api/Demo` (options, read-only middleware, stored-only providers, `GET /api/demo`, `POST /api/auth/demo`, `DemoWarmup` with `samples/demo-warmup.json`: 9 selections and 2 sentences). Provider keys are optional in a demo; types and voices are not.
+- Health reports `appliedMigrations` and answers 503 `migrations_pending` when the schema is behind. Logging was already complete (provider, model, latency, tokens, cost, cache hit, trace scope in JSON logs); nothing to add.
+- Frontend: *Demo* banner with the repository link, *Open the demo* on the login page, demo hides *Add text*, rename/delete, and *Save to Learning*, sends no progress, explains a miss; ← / → change sections on desktop (not while typing or with a sheet open); leaving the import page with unsaved text or a chosen file asks first; app name, description, and an SVG icon replace the Angular defaults; loading skeletons in the library and the reader.
+- README rewritten for a reviewer: pitch, three real screenshots from the sample texts, what it does, a Mermaid architecture diagram, *AI engineering at a glance*, engineering facts with test counts, status, public demo instructions, CI badge.
+- Verification: a fresh `git clone` followed the README deploy steps (`.env` from `.env.example`, `docker compose --profile prod up -d --build`) to a healthy app in about 30 s with no API key; on that stack `--demo-warmup` with the fakes stored 11 items without failures, the same switch on a demo instance exited with code 2, and the demo served the samples, refused an import with 403, and allowed sign-in; Playwright as a Pixel 7 saw the banner, no *Add text*, the underlined planned words, a cached explanation and audio for `flickte`, no save for a new word, and the demo message for a miss, with only sign-in, explanation, and clip requests as writes.
+- Tests: Api 227 (every write refused in the demo, demo sign-in only in the demo, stored answers served and misses 503 without provider calls including *Regenerate*, per-IP limit, warm-up resolves every planned sentence and stores vocabulary, explanations and audio, demo needs no keys but needs voices, health migrations), web 139 (demo service and banner, login demo button, library in the demo, no progress in the demo, arrow keys, unsaved-import guard, demo miss message, skeletons).
+- New error codes: `demo_read_only`, `migrations_pending`.
+- To finish: with the keys, run the warm-up for the real demo database, deploy with `DEMO_ENABLED=true`, record the GIF (select → streamed explanation → save → listen) for the README, and put the demo URL in the README.
 
 **Depends on.** Slice 11.
 

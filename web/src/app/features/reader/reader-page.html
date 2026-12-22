@@ -70,6 +70,13 @@
             <button mat-flat-button type="button" (click)="reload()">Try again</button>
           }
         </section>
+      } @else if (!current() && loading()) {
+        <div class="skeletons" aria-hidden="true">
+          <span class="skeleton" style="width: 50%; height: 1.6em"></span>
+          @for (line of [96, 100, 92, 98, 60, 0, 94, 100, 88, 70]; track $index) {
+            <span class="skeleton" [style.width.%]="line"></span>
+          }
+        </div>
       } @else if (current(); as current) {
         <article class="text" [style.font-size.rem]="fontSize.rem()" (click)="onTextClick($event)">
           <h1 class="section-title">{{ current.title }}</h1>

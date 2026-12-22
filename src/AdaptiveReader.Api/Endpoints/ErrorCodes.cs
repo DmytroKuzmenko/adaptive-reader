@@ -46,6 +46,8 @@ public static class ErrorCodes
     public const string InvalidText = "invalid_text";
     public const string SpeechUnavailable = "speech_unavailable";
     public const string ClipNotFound = "clip_not_found";
+    public const string DemoReadOnly = "demo_read_only";
+    public const string MigrationsPending = "migrations_pending";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";

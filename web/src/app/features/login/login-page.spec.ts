@@ -74,3 +74,28 @@ describe('safeReturnUrl', () => {
     expect(safeReturnUrl(input)).toBe(expected);
   });
 });
+
+describe('LoginPage in the demo (MVP_SPEC S17)', () => {
+  it('offers to open the demo without a password', async () => {
+    const { fixture, el, http, navigate } = setup('/library');
+    const { DemoMode } = await import('../../core/demo/demo-mode');
+    const demo = TestBed.inject(DemoMode);
+    demo.load().subscribe();
+    http.expectOne('/api/demo').flush({ enabled: true, repositoryUrl: null });
+    fixture.detectChanges();
+
+    const button = Array.from(el.querySelectorAll('button')).find((b) => b.textContent?.includes('Open the demo'))!;
+    button.click();
+    const request = http.expectOne('/api/auth/demo');
+    expect(request.request.method).toBe('POST');
+    request.flush(null, { status: 204, statusText: 'No Content' });
+
+    expect(navigate).toHaveBeenCalledWith('/library');
+  });
+
+  it('shows no demo button on a normal instance', () => {
+    const { el } = setup();
+
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.includes('Open the demo'))).toBe(false);
+  });
+});
