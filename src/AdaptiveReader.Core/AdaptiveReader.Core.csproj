@@ -4,6 +4,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <!-- Tolerant HTML parsing of EPUB chapters, which are often not well-formed XHTML (Slice 6). -->
+    <PackageReference Include="HtmlAgilityPack" />
   </ItemGroup>
 
 </Project>

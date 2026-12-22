@@ -2,6 +2,8 @@ using AdaptiveReader.Core.Library;
 using AdaptiveReader.Core.Persistence;
 using AdaptiveReader.Core.Reading;
 using AdaptiveReader.Core.Users;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace AdaptiveReader.Api.Endpoints;
@@ -24,6 +26,28 @@ public sealed record DocumentSummaryResponse(
 public sealed record CreateDocumentRequest(string? Language, string? Title, string? Text);
 
 public sealed record UpdateDocumentRequest(string? Title);
+
+/// <summary>Multipart form of <c>POST /api/documents/epub</c>; <c>language</c> and <c>title</c> are optional.</summary>
+public sealed class ImportEpubForm
+{
+    public IFormFile? File { get; set; }
+
+    public string? Language { get; set; }
+
+    public string? Title { get; set; }
+}
+
+public static class EpubLimits
+{
+    /// <summary>MVP_SPEC S1a: larger files are rejected with 400 <c>file_too_large</c>.</summary>
+    public const long MaxFileBytes = 20L * 1024 * 1024;
+
+    /// <summary>Request bodies above this are cut off by the server with 413 before the endpoint runs.</summary>
+    public const long MaxRequestBytes = 25L * 1024 * 1024;
+
+    /// <summary>Required on the upload; the SPA sends it, a cross-origin HTML form cannot.</summary>
+    public const string CsrfHeader = "X-Requested-With";
+}
 
 public sealed record CreatedDocumentResponse(Guid Id, string Title, string Language, int SectionCount, int WordCount);
 
@@ -81,6 +105,18 @@ public static class DocumentEndpoints
             .ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict);
 
+        group.MapPost("/epub", ImportEpub)
+            .WithName("ImportEpub")
+            .Accepts<ImportEpubForm>("multipart/form-data")
+            .Produces<CreatedDocumentResponse>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge)
+            // Multipart forms can be posted cross-origin, unlike the JSON endpoints (ARCHITECTURE section 8). The
+            // cookie is SameSite=Lax, and a custom header, which a cross-origin form cannot send, closes the rest.
+            .AddEndpointFilter(RequireCsrfHeader)
+            .WithMetadata(new RequestSizeLimitAttribute(EpubLimits.MaxRequestBytes));
+
         group.MapPatch("/{id:guid}", RenameDocument)
             .WithName("RenameDocument")
             .Produces<DocumentSummaryResponse>()
@@ -106,10 +142,98 @@ public static class DocumentEndpoints
             return Problems.BadRequest("Language must be 'de' or 'en'.", ErrorCodes.InvalidLanguage);
         }
 
+        return await ImportAsync(user, db, language, request.Text, request.Title, ct);
+    }
+
+    private static async Task<IResult> ImportEpub(
+        HttpRequest request,
+        ICurrentUser user,
+        AppDbContext db,
+        CancellationToken ct)
+    {
+        // The form is read here rather than bound, so that an oversized body becomes file_too_large, not a bare 400.
+        if (!request.HasFormContentType)
+        {
+            return Problems.BadRequest("Send the book as multipart/form-data.", ErrorCodes.EpubInvalid);
+        }
+
+        IFormCollection fields;
+        try
+        {
+            // The server's request size limit (Kestrel) and the multipart limit (any host) both stop oversized bodies.
+            var limits = new FormOptions { MultipartBodyLengthLimit = EpubLimits.MaxRequestBytes };
+            fields = await new FormFeature(request, limits).ReadFormAsync(ct);
+        }
+        catch (BadHttpRequestException ex) when (ex.StatusCode == StatusCodes.Status413PayloadTooLarge)
+        {
+            return Problems.FileTooLarge(EpubLimits.MaxFileBytes, StatusCodes.Status413PayloadTooLarge);
+        }
+        catch (InvalidDataException ex)
+        {
+            // The multipart reader reports both an exceeded length limit and malformed data this way.
+            return ex.Message.Contains("limit", StringComparison.OrdinalIgnoreCase)
+                ? Problems.FileTooLarge(EpubLimits.MaxFileBytes, StatusCodes.Status413PayloadTooLarge)
+                : Problems.BadRequest("The upload is not valid multipart/form-data.", ErrorCodes.EpubInvalid);
+        }
+
+        var form = new ImportEpubForm { File = fields.Files["file"], Language = fields["language"], Title = fields["title"] };
+        if (form.File is null || form.File.Length == 0)
+        {
+            return Problems.BadRequest("Choose an EPUB file.", ErrorCodes.EpubInvalid);
+        }
+
+        if (form.File.Length > EpubLimits.MaxFileBytes)
+        {
+            return Problems.FileTooLarge(EpubLimits.MaxFileBytes, StatusCodes.Status400BadRequest);
+        }
+
+        EpubBook book;
+        try
+        {
+            // Copied into memory (at most 20 MB): the archive reader seeks, and the form's buffered stream is not
+            // reliable for that on every host.
+            using var buffer = new MemoryStream();
+            await using (var upload = form.File.OpenReadStream())
+            {
+                await upload.CopyToAsync(buffer, ct);
+            }
+
+            buffer.Position = 0;
+            book = EpubConverter.Convert(buffer);
+        }
+        catch (EpubFormatException ex)
+        {
+            return Problems.BadRequest($"This file cannot be read as an EPUB book: {ex.Message}", ErrorCodes.EpubInvalid);
+        }
+
+        // An explicit choice wins; otherwise the book's own dc:language decides (MVP_SPEC S1a).
+        var code = string.IsNullOrWhiteSpace(form.Language) ? book.Language : form.Language;
+        if (!DocumentLanguageExtensions.TryFromCode(code, out var language))
+        {
+            return Problems.BadRequest(
+                string.IsNullOrWhiteSpace(form.Language)
+                    ? "The book does not declare German or English; choose the language."
+                    : "Language must be 'de' or 'en'.",
+                ErrorCodes.InvalidLanguage);
+        }
+
+        var title = string.IsNullOrWhiteSpace(form.Title) ? book.Title : form.Title;
+        return await ImportAsync(user, db, language, book.Text, title, ct);
+    }
+
+    /// <summary>The shared path of every import (pasted or converted): S1 rules, duplicate check, storage.</summary>
+    private static async Task<IResult> ImportAsync(
+        ICurrentUser user,
+        AppDbContext db,
+        DocumentLanguage language,
+        string? text,
+        string? title,
+        CancellationToken ct)
+    {
         Document document;
         try
         {
-            document = DocumentImporter.Import(user.Id, language, request.Text, request.Title);
+            document = DocumentImporter.Import(user.Id, language, text, title);
         }
         catch (DocumentImportException ex)
         {
@@ -410,4 +534,9 @@ public static class DocumentEndpoints
             nextSectionId,
             sentences));
     }
+
+    private static async ValueTask<object?> RequireCsrfHeader(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>
+        context.HttpContext.Request.Headers.ContainsKey(EpubLimits.CsrfHeader)
+            ? await next(context)
+            : Problems.BadRequest($"The {EpubLimits.CsrfHeader} header is required.", ErrorCodes.CsrfHeaderMissing);
 }

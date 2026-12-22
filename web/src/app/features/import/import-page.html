@@ -8,43 +8,94 @@
 }
 
 <main class="content">
-  <form [formGroup]="form" (ngSubmit)="submit()" class="form" novalidate>
-    <mat-form-field>
-      <mat-label>Language of the text</mat-label>
-      <select matNativeControl formControlName="language" (change)="setLanguage($any($event.target).value)">
-        <option value="en">English</option>
-        <option value="de">Deutsch</option>
-      </select>
-    </mat-form-field>
+  <mat-button-toggle-group
+    class="mode"
+    [value]="mode()"
+    (change)="setMode($event.value)"
+    aria-label="How to add the text"
+    hideSingleSelectionIndicator
+  >
+    <mat-button-toggle value="paste">Paste text</mat-button-toggle>
+    <mat-button-toggle value="epub">EPUB book</mat-button-toggle>
+  </mat-button-toggle-group>
 
-    <mat-form-field>
-      <mat-label>Title (optional)</mat-label>
-      <input matInput formControlName="title" autocomplete="off" />
-      <mat-hint>Defaults to the first line of the text.</mat-hint>
-      @if (form.controls.title.hasError('maxlength')) {
-        <mat-error>The title can have at most {{ maxTitle }} characters.</mat-error>
-      }
-    </mat-form-field>
+  @if (mode() === 'paste') {
+    <form [formGroup]="form" (ngSubmit)="submit()" class="form" novalidate>
+      <mat-form-field>
+        <mat-label>Language of the text</mat-label>
+        <select matNativeControl formControlName="language" (change)="setLanguage($any($event.target).value)">
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select>
+      </mat-form-field>
 
-    <mat-form-field>
-      <mat-label>Text</mat-label>
-      <textarea matInput formControlName="text" rows="12" placeholder="Paste German or English text here"></textarea>
-      @if (form.controls.text.hasError('blank')) {
-        <mat-error>Paste some text to import.</mat-error>
-      } @else if (form.controls.text.hasError('maxlength')) {
-        <mat-error>The text can have at most {{ maxText }} characters.</mat-error>
-      }
-    </mat-form-field>
-
-    @if (error(); as err) {
-      <section class="problem" role="alert">
-        <p>{{ err.message }}</p>
-        @if (err.code === 'duplicate_document' && err.documentId) {
-          <a mat-stroked-button [routerLink]="['/read', err.documentId]">Open existing document</a>
+      <mat-form-field>
+        <mat-label>Title (optional)</mat-label>
+        <input matInput formControlName="title" autocomplete="off" />
+        <mat-hint>Defaults to the first line of the text.</mat-hint>
+        @if (form.controls.title.hasError('maxlength')) {
+          <mat-error>The title can have at most {{ maxTitle }} characters.</mat-error>
         }
-      </section>
-    }
+      </mat-form-field>
 
-    <button mat-flat-button type="submit" [disabled]="saving()">Import</button>
-  </form>
+      <mat-form-field>
+        <mat-label>Text</mat-label>
+        <textarea matInput formControlName="text" rows="12" placeholder="Paste German or English text here"></textarea>
+        @if (form.controls.text.hasError('blank')) {
+          <mat-error>Paste some text to import.</mat-error>
+        } @else if (form.controls.text.hasError('maxlength')) {
+          <mat-error>The text can have at most {{ maxText }} characters.</mat-error>
+        }
+      </mat-form-field>
+
+      <ng-container *ngTemplateOutlet="problem" />
+
+      <button mat-flat-button type="submit" [disabled]="saving()">Import</button>
+    </form>
+  } @else {
+    <form [formGroup]="epubForm" (ngSubmit)="submit()" class="form" novalidate>
+      <div class="file">
+        <input #fileInput class="file-input" type="file" accept=".epub,application/epub+zip" (change)="chooseFile(fileInput)" />
+        <button mat-stroked-button type="button" (click)="fileInput.click()"><mat-icon>upload_file</mat-icon>Choose EPUB file</button>
+        <span class="file-name">{{ file()?.name ?? 'No file chosen' }}</span>
+      </div>
+      @if (fileError(); as message) {
+        <p class="problem" role="alert">{{ message }}</p>
+      }
+      <p class="hint">Books with DRM cannot be imported. Public-domain books, for example from Project Gutenberg, work well.</p>
+
+      <mat-form-field>
+        <mat-label>Language of the book</mat-label>
+        <select matNativeControl formControlName="language" (change)="setEpubLanguage($any($event.target).value)">
+          <option value="">As declared in the book</option>
+          <option value="en">English</option>
+          <option value="de">Deutsch</option>
+        </select>
+      </mat-form-field>
+
+      <mat-form-field>
+        <mat-label>Title (optional)</mat-label>
+        <input matInput formControlName="title" autocomplete="off" />
+        <mat-hint>Defaults to the title stored in the book.</mat-hint>
+        @if (epubForm.controls.title.hasError('maxlength')) {
+          <mat-error>The title can have at most {{ maxTitle }} characters.</mat-error>
+        }
+      </mat-form-field>
+
+      <ng-container *ngTemplateOutlet="problem" />
+
+      <button mat-flat-button type="submit" [disabled]="saving()">Import</button>
+    </form>
+  }
 </main>
+
+<ng-template #problem>
+  @if (error(); as err) {
+    <section class="problem" role="alert">
+      <p>{{ err.message }}</p>
+      @if (err.code === 'duplicate_document' && err.documentId) {
+        <a mat-stroked-button [routerLink]="['/read', err.documentId]">Open existing document</a>
+      }
+    </section>
+  }
+</ng-template>

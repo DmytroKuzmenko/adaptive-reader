@@ -82,7 +82,7 @@ public static partial class SectionSplitter
             }
         }
 
-        if (ChapterLine().IsMatch(line))
+        if (ChapterLine().IsMatch(line) || GermanOrdinalChapterLine().IsMatch(line))
         {
             title = line;
             return true;
@@ -94,4 +94,8 @@ public static partial class SectionSplitter
 
     [GeneratedRegex(@"^(chapter|kapitel|teil|part)\s+([0-9]+|[ivxlc]+)\b.{0,60}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ChapterLine();
+
+    /// <summary>German ordinal headings common in older books: "Erstes Kapitel", "Zweiter Teil", "Drittes Buch".</summary>
+    [GeneratedRegex(@"^\p{L}+(tes|ter)\s+(kapitel|teil|buch)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex GermanOrdinalChapterLine();
 }

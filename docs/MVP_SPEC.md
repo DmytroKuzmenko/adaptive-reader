@@ -132,17 +132,26 @@ Criteria are written so that another coding agent can implement them without inv
 
 **S1a. As a reader, I can add a book by uploading an EPUB file.**
 
-- `POST /api/documents/epub` accepts multipart form data: `file` (required), `language` (`de` | `en`, required), optional `title`. The file limit is 20 MB; larger files are rejected with 400 `file_too_large`.
+- `POST /api/documents/epub` accepts multipart form data: `file` (required), optional `language` (`de` | `en`), optional `title`. The request must carry an `X-Requested-With` header (any value); without it the API answers 400 `csrf_header_missing` (see ARCHITECTURE §8).
+- Size: a file over 20 MB is rejected with 400 `file_too_large`; a request body over 25 MB is cut off by the server with 413 `file_too_large`.
+- Language: an explicit `language` wins. Without it the book's `dc:language` is used when its primary subtag is `de` or `en`; otherwise 400 `invalid_language`, and the UI asks the user to choose.
 - The EPUB is converted to *canonical import text* and then imported exactly as a pasted text (S1–S3), so normalisation, the 1,000,000-character limit, section and sentence splitting, word count, and duplicate detection are identical. A book uploaded twice, or uploaded after the same text was pasted, gives 409 with the existing document id.
-- Conversion rules: content documents are read in spine order; non-linear spine items, images, and styles are ignored. Each content document starts a chapter whose title is taken from the navigation document (EPUB 3 nav or EPUB 2 NCX) or, when missing, from its first `h1`–`h3`; the chapter is emitted as a `# <title>` line, so S2 produces one section per chapter (an untitled chapter is merged into the previous section). Block elements (`p`, `div`, `h4`–`h6`, `li`, `blockquote`) become paragraphs separated by a blank line; `br` becomes a line break inside the paragraph; inline markup is dropped and its text kept; footnote reference links (`epub:type="noteref"`) are removed. Chapters without text are dropped.
-- Title default: the EPUB metadata title (`dc:title`), trimmed to 120 characters; a user-supplied title wins. The UI preselects the language from `dc:language` when it is `de` or `en`; the server always uses the submitted `language`.
-- Rejected with 400 `epub_invalid` when the file is not a readable EPUB (not a zip, no package document, no spine, encrypted content such as DRM), and with the S1 errors when the converted text violates them (for example empty after conversion).
+- Conversion rules:
+  - Content documents are read in spine order; non-linear spine items, images, scripts, styles, SVG, and MathML are ignored.
+  - Section boundaries come from the table of contents (the EPUB 3 nav document's `toc` nav, otherwise the EPUB 2 NCX `navMap`; the NCX `pageList` is ignored). An entry without a fragment starts a section at the beginning of its document; an entry with a fragment starts a section at the element with that `id`, so a book that keeps all chapters in one file still gets one section per chapter. The first entry per target wins. Each boundary is emitted as a `# <entry label>` line, so S2 creates the section.
+  - A document that the table of contents does not mention at all takes its first `h1`–`h3` as the title. A document targeted only by fragments has no title at its start, and its text before the first targeted element continues the previous section (or the document-title section).
+  - A heading that repeats its section title (case-insensitive, whitespace-collapsed, `br` read as a space) is not repeated as a paragraph; a heading that differs is kept as a paragraph.
+  - A title with no paragraph before the next title (cover page, image-only chapter, a part title directly followed by its first chapter) is dropped.
+  - Block elements (`p`, `div`, `h1`–`h6`, `li`, `blockquote`, table cells, and similar) become paragraphs separated by a blank line; `br` becomes a line break inside the paragraph; inline markup is dropped and its text kept; HTML whitespace collapses; footnote reference links (`epub:type="noteref"`) are removed; soft hyphens and zero-width characters are removed.
+- Title default: the EPUB metadata title (`dc:title`), whitespace-collapsed and cut to 120 characters; a user-supplied title wins.
+- Rejected with 400 `epub_invalid` when the file is missing or not a readable EPUB (not a zip, no container or package document, no spine with text documents, a content document listed as encrypted in `META-INF/encryption.xml`, i.e. DRM; obfuscated fonts alone are fine, an entry that inflates beyond 32 MB), and with the S1 errors when the converted text violates them (for example `empty_text` for a book of images only).
 - The uploaded file is not stored; only the resulting document is.
+- Known limitation: section titles are the table-of-contents labels as the publisher wrote them. Some Project Gutenberg editions include illustration captions in those labels (for example `He rode a black horse. CHAPTER III.`); the boundaries are still right.
 - Response: as S1.
 
 **S2. Section splitting is deterministic and predictable.**
 
-- A section boundary is a line that either starts with one to three `#` followed by a space, or matches, case-insensitively and alone on its line, `^(chapter|kapitel|teil|part)\s+([0-9]+|[ivxlc]+)\b.{0,60}$`.
+- A section boundary is a line that either starts with one to three `#` followed by a space, or matches, case-insensitively and alone on its line, `^(chapter|kapitel|teil|part)\s+([0-9]+|[ivxlc]+)\b.{0,60}$` or the German ordinal form `^\p{L}+(tes|ter)\s+(kapitel|teil|buch)$` (`Erstes Kapitel`, `Zweiter Teil`; added in Slice 6 because older German books, including Project Gutenberg editions, mark chapters this way).
 - The boundary line becomes the section title (with the `#` prefix removed). Text before the first boundary becomes a section titled with the document title. A document without boundaries has exactly one section titled with the document title.
 - Sections are ordered by position and expose a zero-based `order`.
 - Empty sections (a heading immediately followed by another heading) are dropped.
@@ -301,6 +310,8 @@ Criteria are written so that another coding agent can implement them without inv
 | Import | Same text pasted twice | 409 with existing document id; the UI offers to open it. |
 | Import | Same text in a different language | Allowed; separate documents. |
 | Import | EPUB with DRM or a corrupt archive | 400 `epub_invalid`; nothing is stored. |
+| Import | EPUB with every chapter in one file (common in Project Gutenberg editions) | One section per table-of-contents entry, split at the targeted element ids. |
+| Import | EPUB converted from plain text, without headings or a table of contents (chapters as paragraphs such as `Erstes Kapitel`) | S2's chapter-line rules create the sections, as for pasted text. |
 | Import | EPUB whose spine contains only images (picture book, scanned book) | 400: text contains no sentences. |
 | Import | EPUB with front matter (cover, title page, copyright page) | Imported as short sections; the reader starts at the first section. Skipping front matter automatically is not attempted. |
 | Reader | Document with one very long section (whole novel without headings) | Must still open; performance is *validate through usage*; virtual scrolling is a possible follow-up. |
