@@ -80,3 +80,13 @@ jobs:
 
       - name: Unit tests
         run: npm test -- --watch=false
+
+  image:
+    name: Production image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the Dockerfile
+        run: docker build --tag adaptive-reader:ci .

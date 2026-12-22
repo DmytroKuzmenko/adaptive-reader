@@ -1,0 +1,21 @@
+.content {
+  max-width: 24rem;
+  margin: 0 auto;
+  padding: 15vh 16px 16px;
+}
+
+.title {
+  margin: 0 0 24px;
+  font: var(--mat-sys-headline-small);
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.problem {
+  margin: 0 0 16px;
+  color: var(--mat-sys-error);
+}

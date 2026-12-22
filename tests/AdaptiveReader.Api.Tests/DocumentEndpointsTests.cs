@@ -12,7 +12,7 @@ namespace AdaptiveReader.Api.Tests;
 [Collection(ApiCollection.Name)]
 public sealed class DocumentEndpointsTests(ApiFixture fixture)
 {
-    private HttpClient Client => fixture.Factory.CreateClient();
+    private HttpClient Client => fixture.CreateClient();
 
     private async Task<List<DocumentSummaryResponse>> ListDocumentsAsync()
     {

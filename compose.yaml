@@ -1,5 +1,7 @@
-# Local development dependencies. The application itself runs on the host with `dotnet run`.
-# The credentials below are development defaults for a database that is only reachable from this machine.
+# Local development: `docker compose up -d` starts PostgreSQL only; the API runs on the host with `dotnet run`.
+# Deployment: `docker compose --profile prod up -d --build` also builds and starts the application (README, "Deploy").
+# The PostgreSQL defaults below are development values for a database reachable only from this machine;
+# set real values in .env (see .env.example) for any deployment.
 services:
   postgres:
     image: postgres:17-alpine
@@ -19,5 +21,35 @@ services:
       timeout: 3s
       retries: 10
 
+  # One-shot: applies migrations and creates the owner user, then exits (DECISIONS D14).
+  migrate:
+    profiles: [prod]
+    build: .
+    image: adaptive-reader:latest
+    command: ["--migrate"]
+    environment: &app-environment
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=${POSTGRES_DB:-adaptive_reader};Username=${POSTGRES_USER:-adaptive_reader};Password=${POSTGRES_PASSWORD:-adaptive_reader_dev}
+      Auth__Password: ${AUTH_PASSWORD:-}
+      # The reverse proxy on the host reaches the app through the Docker bridge, whose address is in one of these
+      # private ranges; its X-Forwarded-For/-Proto headers are trusted. Safe because the port is bound to 127.0.0.1.
+      ReverseProxy__KnownNetworks__0: ${TRUSTED_PROXY_NETWORKS:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    profiles: [prod]
+    image: adaptive-reader:latest
+    restart: unless-stopped
+    environment: *app-environment
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    volumes:
+      - app-keys:/keys
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   postgres-data:
+  app-keys:

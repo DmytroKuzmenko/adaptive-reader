@@ -18,6 +18,11 @@ public static class ErrorCodes
     public const string NoSentences = "no_sentences";
     public const string DuplicateDocument = "duplicate_document";
     public const string InvalidPosition = "invalid_position";
+    public const string InvalidCredentials = "invalid_credentials";
+    public const string Unauthenticated = "unauthenticated";
+    public const string RateLimited = "rate_limited";
+    public const string InvalidExplanationLanguage = "invalid_explanation_language";
+    public const string UserNotFound = "user_not_found";
     public const string NotFound = "not_found";
     public const string ValidationFailed = "validation_failed";
     public const string DatabaseUnavailable = "database_unavailable";
@@ -35,7 +40,9 @@ public static class ErrorCodes
         problem.Extensions["code"] = problem.Status switch
         {
             400 => ValidationFailed,
+            401 => Unauthenticated,
             404 => NotFound,
+            429 => RateLimited,
             >= 500 => InternalError,
             _ => RequestFailed,
         };
@@ -49,6 +56,16 @@ internal static class Problems
 
     public static IResult SectionNotFound() =>
         NotFound("Section not found.", ErrorCodes.SectionNotFound);
+
+    public static IResult InvalidCredentials() =>
+        Results.Problem(
+            title: "Wrong password.",
+            statusCode: StatusCodes.Status401Unauthorized,
+            extensions: new Dictionary<string, object?> { ["code"] = ErrorCodes.InvalidCredentials });
+
+    /// <summary>The authenticated user has no row (database reset while a cookie was still valid).</summary>
+    public static IResult UserNotFound() =>
+        NotFound("User not found.", ErrorCodes.UserNotFound);
 
     public static IResult DatabaseUnavailable() =>
         Results.Problem(

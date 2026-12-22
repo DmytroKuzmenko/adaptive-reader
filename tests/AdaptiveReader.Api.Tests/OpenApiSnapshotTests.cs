@@ -16,7 +16,7 @@ public sealed class OpenApiSnapshotTests(ApiFixture fixture)
     [Fact]
     public async Task Committed_openapi_document_is_up_to_date()
     {
-        using var client = fixture.Factory.CreateClient();
+        using var client = fixture.CreateClient();
         var raw = await client.GetStringAsync("/openapi/v1.json");
         var actual = JsonNode.Parse(raw)!.ToJsonString(Indented).ReplaceLineEndings("\n") + "\n";
 

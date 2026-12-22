@@ -27,17 +27,7 @@ public static class DevelopmentSeeder
         ILogger logger,
         CancellationToken ct = default)
     {
-        if (!await db.Users.AnyAsync(u => u.Id == SeededUser.Id, ct))
-        {
-            db.Users.Add(new User
-            {
-                Id = SeededUser.Id,
-                ExplanationLanguage = "en",
-                CreatedAt = DateTimeOffset.UtcNow,
-            });
-            await db.SaveChangesAsync(ct);
-            logger.LogInformation("Seeded the default user {UserId}", SeededUser.Id);
-        }
+        await DatabaseMigrator.EnsureOwnerAsync(db, logger, ct);
 
         if (await db.Documents.AnyAsync(ct))
         {

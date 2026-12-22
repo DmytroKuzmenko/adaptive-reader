@@ -276,9 +276,12 @@ The API is the contract between backend and frontend. It is documented by the ge
 ## 8. Authentication and ownership
 
 - **Personal first version**: one password in configuration, cookie authentication built into ASP.NET Core (no ASP.NET Identity, no user table with credentials). `POST /api/auth/login` compares the password in constant time and issues a 30-day sliding cookie (`HttpOnly`, `Secure`, `SameSite=Lax`). Rate-limited with the built-in rate limiter.
-- **Current user**: `ICurrentUser` exposes the user id. Until the auth slice it returns the seeded user, and the host refuses to start outside `Development` and `Testing` so that the shared identity can never be exposed; after it, the id comes from the cookie principal. All module code depends only on `ICurrentUser`.
+- **Current user**: `ICurrentUser` exposes the user id, read from the cookie principal (`ClaimsCurrentUser` in `Api/Auth`). The password unlocks the single owner user (`SeededUser.Id`), which the development seed and the `--migrate` switch create. All module code depends only on `ICurrentUser`.
+- **Fail closed**: the authorization fallback policy requires an authenticated user for every endpoint; only `/api/health`, `/api/auth/*`, the OpenAPI document (Development and Testing), and the SPA's static files are anonymous. A new endpoint is protected without any attribute. Unauthenticated API calls get `401` ProblemDetails with code `unauthenticated`, never a redirect.
+- **Cookie keys**: the data-protection keys that sign the cookie are persisted to `Auth:KeysDirectory` when it is set (a volume in the container), so a redeploy does not sign the user out.
+- **Rate limit**: login attempts are limited per client IP (`Auth:LoginPermitLimit`, default 5 per minute; `429` with code `rate_limited` and `Retry-After`). Behind the reverse proxy the client IP comes from `X-Forwarded-For`, trusted only from `ReverseProxy:KnownNetworks`.
 - **Multi-user readiness without SaaS features**: every root entity has `UserId`, every query filters by it, and the seeded user is a real row. Adding real users later means replacing the login endpoint and seeding more `User` rows. No roles, no tenant abstractions, no admin UI.
-- CSRF: the SPA and API are same-origin, CORS is **not** enabled for any origin, the cookie is `SameSite=Lax`, and all mutating endpoints require `Content-Type: application/json`, which cross-origin forms cannot send. If cross-origin API access is ever introduced, CSRF protection must be revisited (anti-forgery tokens or a custom-header requirement) before enabling CORS.
+- CSRF: the SPA and API are same-origin, CORS is **not** enabled for any origin, the cookie is `SameSite=Lax`, and all mutating endpoints require `Content-Type: application/json`, which cross-origin forms cannot send. The one exception is `POST /api/auth/logout`, which takes no body; the worst a cross-site request can do there is sign the user out, which is accepted. If cross-origin API access is ever introduced, CSRF protection must be revisited (anti-forgery tokens or a custom-header requirement) before enabling CORS.
 
 ## 9. Testing strategy
 
@@ -296,7 +299,7 @@ Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`
 ## 10. Local development
 
 - `compose.yaml` starts PostgreSQL with a named volume. Nothing else runs in Docker during development.
-- Backend: `dotnet run --project src/AdaptiveReader.Api` on `http://localhost:5000` (the `https` launch profile serves `https://localhost:5001`); applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty.
+- Backend: `dotnet run --project src/AdaptiveReader.Api` on `http://localhost:5000` (the `https` launch profile serves `https://localhost:5001`); applies migrations and seeds the user plus the sample documents from `samples/` when the database is empty. The development password is `dev` (`appsettings.Development.json`); in Development the cookie is not marked `Secure` so that plain `http://localhost` works in every browser.
 - Frontend: `npm start` in `web/` on `http://localhost:4200` with a proxy configuration that forwards `/api` to the backend, so the cookie is same-origin.
 - Providers default to `Fake` in the `Development` environment; real keys go into `dotnet user-secrets`.
 - Single `README` section "Run locally" with those three commands is part of the definition of done for the first slice.
@@ -305,7 +308,7 @@ Testcontainers is used because the schema relies on PostgreSQL features (`jsonb`
 
 - `appsettings.json` holds non-secret defaults; `appsettings.Development.json` sets `Fake` providers and the local connection string.
 - Secrets (`Auth:Password`, `Providers:Explanation:ApiKey`, `Providers:Speech:ApiKey`, production connection string) come from `dotnet user-secrets` locally and environment variables in Docker. A `.env.example` documents the variable names; `.env` is git-ignored.
-- Options classes with `ValidateDataAnnotations().ValidateOnStart()`. A missing password outside `Development` stops startup.
+- Options classes validated on startup (`ValidateOnStart`). A missing `Auth:Password` stops startup in every environment; Development gets the non-secret value `dev` from `appsettings.Development.json`, so in practice the check bites outside Development.
 - No secret is ever logged; provider adapters log model, latency, and token counts, never the request text at `Information` level.
 
 ## 12. Observability
@@ -315,7 +318,7 @@ Built-in `ILogger` with structured logging (JSON console output in production). 
 ## 13. Deployment shape
 
 - One container image built from a multi-stage Dockerfile: Angular build → .NET publish → runtime image serving `wwwroot` and `/api`.
-- `compose.yaml` production profile: `app` + `postgres` with a volume. TLS termination is done by a reverse proxy in front (for example Caddy) that is outside this repository's scope; the app must run correctly behind a proxy (`ForwardedHeaders`).
+- `compose.yaml` production profile (`prod`): a one-shot `migrate` service (the same image with `--migrate`: applies migrations, creates the owner user, exits), then `app` on `127.0.0.1:${APP_PORT}` with a volume for the cookie keys, plus `postgres` with its volume. The image runs as a non-root user. TLS termination is done by a reverse proxy in front (for example Caddy) that is outside this repository's scope; the app must run correctly behind a proxy (`ForwardedHeaders`).
 - Backups: `pg_dump` on a cron job on the host; documented, not automated by the app.
 - Any small VPS or a container-hosting PaaS fits. Nothing in the application assumes a specific cloud.
 
