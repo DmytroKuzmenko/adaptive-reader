@@ -64,6 +64,9 @@ public sealed record DocumentResponse(
 
 public sealed record SentenceResponse(Guid Id, int Order, int ParagraphIndex, string Text);
 
+/// <summary>A saved word or phrase in one sentence of the section; the reader marks the surface form (MVP_SPEC S11).</summary>
+public sealed record EncounterMarkResponse(Guid SentenceId, string SurfaceForm, Guid VocabularyItemId);
+
 public sealed record SectionResponse(
     Guid Id,
     Guid DocumentId,
@@ -71,7 +74,8 @@ public sealed record SectionResponse(
     string Title,
     Guid? PreviousSectionId,
     Guid? NextSectionId,
-    IReadOnlyList<SentenceResponse> Sentences);
+    IReadOnlyList<SentenceResponse> Sentences,
+    IReadOnlyList<EncounterMarkResponse> Encounters);
 
 public static class DocumentEndpoints
 {
@@ -525,6 +529,14 @@ public static class DocumentEndpoints
             .Select(s => new SentenceResponse(s.Id, s.Order, s.ParagraphIndex, s.Text))
             .ToListAsync(ct);
 
+        var encounters = await db.WordEncounters
+            .AsNoTracking()
+            .Where(e => e.SectionId == sectionId && e.SentenceId != null)
+            .Join(db.VocabularyItems.Where(i => i.UserId == userId), e => e.VocabularyItemId, i => i.Id, (e, i) => e)
+            .OrderBy(e => e.CreatedAt)
+            .Select(e => new EncounterMarkResponse(e.SentenceId!.Value, e.SurfaceForm, e.VocabularyItemId))
+            .ToListAsync(ct);
+
         return Results.Ok(new SectionResponse(
             section.Id,
             section.DocumentId,
@@ -532,7 +544,8 @@ public static class DocumentEndpoints
             section.Title,
             previousSectionId,
             nextSectionId,
-            sentences));
+            sentences,
+            encounters));
     }
 
     private static async ValueTask<object?> RequireCsrfHeader(EndpointFilterInvocationContext context, EndpointFilterDelegate next) =>

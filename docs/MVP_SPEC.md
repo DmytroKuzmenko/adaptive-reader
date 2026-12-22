@@ -209,7 +209,8 @@ Criteria are written so that another coding agent can implement them without inv
 - Word: a single tap on a token selects it. Tokens are produced client-side with a Unicode-aware pattern: a maximal run of letters, marks, digits, apostrophes (`'` `’`), and hyphens that starts with a letter or digit. Punctuation outside the token is never part of the selection.
 - Phrase: a native text selection whose start and end lie in the same sentence. The selection is expanded to whole tokens and trimmed of surrounding punctuation and whitespace. A selection spanning two sentences is reduced to the part inside the sentence where it started; if that is empty the selection is ignored.
 - Sentence: a long press on a sentence, or a *Sentence* button in the action sheet after a word selection, selects the whole sentence.
-- Selecting shows an action sheet with the selected text, *Explain*, *Listen*, and (words and phrases only) *Save to Learning*. If the selection equals a surface form already saved from this sentence, the button reads *Saved* and opens the vocabulary item instead.
+- Selecting shows an action sheet with the selected text, *Explain*, *Listen*, and (words and phrases only) *Save to Learning*. If the selection equals a surface form already saved from this sentence, the button reads *Saved* and opens the vocabulary item instead. *Explain* and *Listen* appear with their slices (8 and 11); until the vocabulary page exists (Slice 10), *Saved* is shown disabled.
+- A native selection opens the action sheet once it has been unchanged for 400 ms, so the sheet does not jump while selection handles are being dragged. Saving opens a dialog with the headword (prefilled with the selection, editable) and an optional note.
 - The selected sentence is visually highlighted while the action sheet is open.
 - *Validate through usage:* the exact touch gestures. The requirement is that word tap, in-sentence phrase selection, and sentence selection are each reachable on iOS Safari and Android Chrome.
 
@@ -218,7 +219,7 @@ Criteria are written so that another coding agent can implement them without inv
 **S10. As a learner, I can save a word or phrase with its context.**
 
 - `POST /api/vocabulary` accepts `language`, `headword`, `surfaceForm`, `sentenceId`, and optional `note`.
-- Validation (400 with an error code): surface form must occur in the sentence text (ordinal, case-sensitive substring); headword and surface form 1–100 characters each after trimming and whitespace collapsing; headword must contain at least one letter; sentence must belong to the current user; `language` must equal the document's language.
+- Validation (400 with an error code): surface form must occur in the sentence text (ordinal, case-sensitive substring) — `surface_form_not_in_sentence`; headword 1–100 characters after trimming and whitespace collapsing and containing at least one letter — `invalid_headword`; surface form 1–100 characters — `invalid_surface_form`; note at most 1,000 characters — `note_too_long`; `language` must equal the document's language — `language_mismatch`. A sentence that does not exist or belongs to another user is 404 `sentence_not_found`.
 - Headword normalisation for identity: trim, collapse internal whitespace to single spaces, lowercase with invariant culture. The original casing is kept for display (`Haus`, not `haus`).
 - If no item with this normalised headword exists for the user and language, one is created with status `Learning`. If it exists, it is reused and its status is unchanged.
 - An encounter is created for (item, sentence) with the surface form, the sentence text, the document title, and the note. If an encounter for the same item and sentence already exists, it is updated with the new note if a note was sent, and no duplicate is created.
@@ -232,7 +233,7 @@ Criteria are written so that another coding agent can implement them without inv
 - `PATCH /api/vocabulary/{id}/encounters/{encounterId}` accepts `note` (0–1000 characters; empty clears it).
 - `DELETE /api/vocabulary/{id}/encounters/{encounterId}` removes one encounter; deleting the last encounter does not delete the item.
 - `DELETE /api/vocabulary/{id}` removes the item and all its encounters.
-- The reader marks surface forms of encounters in the currently displayed section (from S4's section payload). Marking is limited to the exact sentence and surface form of the encounter; the MVP does not scan other sentences.
+- The reader marks surface forms of encounters in the currently displayed section (from S4's section payload). Marking is limited to the exact sentence and surface form of the encounter (every occurrence of it within that sentence, case-sensitive); the MVP does not scan other sentences. A save made while the section is open is marked at once.
 
 ### 6.5 Explanations
 

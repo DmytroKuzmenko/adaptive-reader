@@ -190,7 +190,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 7 ☐ Select a word or phrase and save it to Learning
+## Slice 7 ☑ Select a word or phrase and save it to Learning
 
 **User-visible outcome.** Tap a word or select a phrase in a sentence, an action sheet appears, *Save to Learning* stores the item with its sentence, the saved surface form is marked in the text, and the button shows *Saved* afterwards.
 
@@ -207,6 +207,15 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 - Integration: save creates item and encounter; second save of the same headword from another sentence reuses the item; same sentence twice does not duplicate; surface form not in sentence → 400; language mismatch → 400; deleting the document nulls `sentenceId` and keeps snapshots; section payload includes encounters.
 
 **Acceptance criteria.** S9 (word and phrase; sentence selection arrives in Slice 8), S10, and the reader-marking rule of S11.
+
+**Status.** Implemented on branch `slice-7-save-vocabulary` (stacked on Slice 6). Notes:
+- `VocabularyService` in `Core/Vocabulary` owns the S10 rules; a unique-index conflict from a concurrent save (double tap) is retried once and then reuses the row, which an integration test with four parallel saves covers. Migration `AddVocabulary` was generated with `dotnet ef` (with its Designer file).
+- The section payload's `encounters` come from `word_encounters.SectionId` (indexed) joined to the user's items.
+- The reader renders each sentence as token and gap segments with `data-start` offsets, so a tap maps to a token and a native selection maps to sentence offsets without measuring text. Tokeniser, marking, and selection expansion/clamping are pure functions with unit tests; the DOM offset logic is tested in jsdom. The concatenated segments equal the sentence text, so progress tracking is unaffected.
+- *Saved* is disabled until the vocabulary item page exists (Slice 10); *Explain* and *Listen* arrive with Slices 8 and 11. MVP_SPEC S9–S11 record this and the error codes.
+- Manual check on the production compose stack with Playwright emulating a Pixel 7: tap on `erwachte` in *Die Verwandlung* → sheet → dialog → headword `erwachen` with a note → saved and underlined; a native selection inside one sentence → sheet shows `unruhigen Träumen`; after reload the mark comes from the server; tapping an already saved form shows *Saved*. Still to check by hand on real iOS Safari and Android Chrome: phrase selection with touch handles (S9 *validate through usage*). One screenshot showed the note field label overlapping typed text, probably caught mid-animation; worth a look on a device.
+- Tests: Core 189 (headword normalisation), Api 118 (save, reuse across sentences and casing, same sentence updates the note, phrase, every validation code, other user's sentence 404, document deletion keeps snapshots, concurrent saves, section encounters), web 87 (tokeniser, marking, selection expansion and clamping, tap mapping, sheet → dialog → save → mark, *Saved* state).
+- New error codes: `sentence_not_found`, `invalid_headword`, `invalid_surface_form`, `note_too_long`, `surface_form_not_in_sentence`, `language_mismatch`.
 
 **Depends on.** Slice 6.
 
