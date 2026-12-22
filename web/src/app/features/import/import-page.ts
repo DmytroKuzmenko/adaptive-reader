@@ -58,6 +58,14 @@ export class ImportPage {
   protected readonly saving = signal(false);
   protected readonly error = signal<AppError | undefined>(undefined);
 
+  /** Set once the import succeeded, so navigating to the new document does not ask. */
+  private imported = false;
+
+  /** Pasted text or a chosen file that was not imported yet would be lost by leaving. */
+  hasUnsavedInput(): boolean {
+    return !this.imported && (this.form.controls.text.value.trim().length > 0 || this.file() !== undefined);
+  }
+
   protected setMode(mode: 'paste' | 'epub'): void {
     this.mode.set(mode);
     this.error.set(undefined);
@@ -82,7 +90,10 @@ export class ImportPage {
     this.saving.set(true);
     this.error.set(undefined);
     this.api.create(this.form.getRawValue()).subscribe({
-      next: (created) => void this.router.navigate(['/read', created.id]),
+      next: (created) => {
+        this.imported = true;
+        void this.router.navigate(['/read', created.id]);
+      },
       error: (failure: unknown) => {
         this.saving.set(false);
         this.error.set(toAppError(failure));
@@ -101,7 +112,10 @@ export class ImportPage {
     this.saving.set(true);
     this.error.set(undefined);
     this.api.importEpub({ file, ...this.epubForm.getRawValue() }).subscribe({
-      next: (created) => void this.router.navigate(['/read', created.id]),
+      next: (created) => {
+        this.imported = true;
+        void this.router.navigate(['/read', created.id]);
+      },
       error: (failure: unknown) => {
         this.saving.set(false);
         const error = toAppError(failure);

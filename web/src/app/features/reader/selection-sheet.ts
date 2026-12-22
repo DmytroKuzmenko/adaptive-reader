@@ -27,6 +27,8 @@ export interface SelectionSheetData {
   speech: boolean;
   /** For the label of the simple paraphrase, e.g. "Auf Deutsch". */
   targetLanguage: string;
+  /** The public demo answers only from storage (MVP_SPEC S17): a miss is explained, not offered for retry. */
+  demo?: boolean;
 }
 
 /**
@@ -45,7 +47,9 @@ type ExplanationState =
   | { status: 'idle' }
   | { status: 'streaming'; fields: Record<string, string | null> }
   | { status: 'done'; explanation: Explanation }
-  | { status: 'error'; message: string };
+  | { status: 'error'; message: string; retry: boolean };
+
+export const DEMO_NOT_STORED_MESSAGE = 'In the demo, explanations and audio exist only for the underlined words.';
 
 /**
  * The action sheet for a selection (MVP_SPEC S9, S12): explain the selection or its whole sentence, with the fields
@@ -118,16 +122,19 @@ export class SelectionSheet {
               this.state.set({ status: 'done', explanation: event.explanation });
               break;
             case 'error':
-              this.state.set({ status: 'error', message: event.message });
+              this.fail(event.message);
               break;
           }
         },
-        error: (failure: unknown) => this.state.set({ status: 'error', message: toAppError(failure).message }),
-        complete: () =>
-          this.state.update((s) =>
-            s.status === 'streaming' ? { status: 'error', message: 'The explanation stopped. Try again.' } : s,
-          ),
+        error: (failure: unknown) => this.fail(toAppError(failure).message),
+        complete: () => {
+          if (this.state().status === 'streaming') this.fail('The explanation stopped. Try again.');
+        },
       });
+  }
+
+  private fail(message: string): void {
+    this.state.set(this.data.demo ? { status: 'error', message: DEMO_NOT_STORED_MESSAGE, retry: false } : { status: 'error', message, retry: true });
   }
 
   /** MVP_SPEC S9: the *Sentence* button selects the whole sentence (and explains it when explanations are on). */
@@ -152,7 +159,7 @@ export class SelectionSheet {
     try {
       await this.player.play(this.data.targetLanguage, this.selection().text);
     } catch (failure: unknown) {
-      this.listenError.set(toAppError(failure).message);
+      this.listenError.set(this.data.demo ? DEMO_NOT_STORED_MESSAGE : toAppError(failure).message);
     } finally {
       this.listening.set(false);
     }

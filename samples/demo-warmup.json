@@ -1,0 +1,16 @@
+{
+  "explanationLanguage": "en",
+  "items": [
+    { "language": "de", "sentence": "Am Ende des Stegs saß eine alte Frau und flickte ein Netz.", "selection": "flickte", "kind": "word", "headword": "flicken" },
+    { "language": "de", "sentence": "„Sie sind der Doktor aus der Stadt, nicht wahr?“", "selection": "nicht wahr", "kind": "phrase", "headword": "nicht wahr" },
+    { "language": "de", "sentence": "Am nächsten Morgen weckten ihn die Möwen.", "selection": "weckten", "kind": "word", "headword": "wecken" },
+    { "language": "de", "sentence": "Der Zug hatte Verspätung, aber das störte ihn nicht.", "selection": "Verspätung", "kind": "word", "headword": "Verspätung" },
+    { "language": "de", "sentence": "Die Fahrt dauerte ca. drei Stunden, und am Ende war er völlig durchnässt, aber glücklich.", "selection": "durchnässt", "kind": "word", "headword": "durchnässt" },
+    { "language": "de", "sentence": "Er wollte ohnehin zuerst zum Hafen gehen.", "kind": "sentence" },
+    { "language": "en", "sentence": "Mr. Hale had kept the light on Gull Rock for 12 years.", "selection": "kept the light", "kind": "phrase", "headword": "keep the light" },
+    { "language": "en", "sentence": "A girl jumped onto the landing and waved.", "selection": "landing", "kind": "word", "headword": "landing" },
+    { "language": "en", "sentence": "That night the fog came in from the north.", "selection": "came in", "kind": "phrase", "headword": "come in" },
+    { "language": "en", "sentence": "The ships never thanked him, but he did not mind.", "selection": "mind", "kind": "word", "headword": "mind" },
+    { "language": "en", "sentence": "He laughed for the first time in weeks.", "kind": "sentence" }
+  ]
+}

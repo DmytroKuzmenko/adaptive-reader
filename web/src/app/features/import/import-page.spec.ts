@@ -151,3 +151,20 @@ describe('ImportPage EPUB upload', () => {
     expect(el.querySelector('[role=alert]')?.textContent).toContain('DRM');
   });
 });
+
+describe('ImportPage unsaved input', () => {
+  it('reports pasted text as unsaved until the import succeeds', () => {
+    const { fixture, http, type, submit } = setup();
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const page = fixture.componentInstance;
+    expect(page.hasUnsavedInput()).toBe(false);
+
+    type('textarea', 'Ein Satz.');
+    expect(page.hasUnsavedInput()).toBe(true);
+
+    submit();
+    http.expectOne('/api/documents').flush({ id: 'd', title: 'Ein Satz.', language: 'en', sectionCount: 1, wordCount: 2 }, { status: 201, statusText: 'Created' });
+    expect(page.hasUnsavedInput()).toBe(false);
+  });
+});
+

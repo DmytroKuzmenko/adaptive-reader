@@ -31,6 +31,7 @@ public sealed class DocumentEndpointsTests(ApiFixture fixture)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<HealthResponse>();
         Assert.Equal("ok", body?.Status);
+        Assert.True(body!.AppliedMigrations >= 6, "every migration of the code is applied");
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using AdaptiveReader.Api.Auth;
+using AdaptiveReader.Api.Demo;
 using AdaptiveReader.Api.Endpoints;
 using AdaptiveReader.Core.Explanations;
 using AdaptiveReader.Core.Persistence;
@@ -108,10 +109,16 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICurrentUser, ClaimsCurrentUser>();
 builder.Services.AddScoped<VocabularyService>();
 
+// --- Demo (MVP_SPEC S17) ------------------------------------------------------------------------------------------
+// A public, read-only instance: providers answer only from storage, so no request can cost money, and API keys are
+// therefore not needed. Provider types and voices still are, because the stored audio is keyed by them.
+var demo = builder.Configuration.GetSection(DemoOptions.SectionName).Get<DemoOptions>() ?? new DemoOptions();
+builder.Services.AddSingleton(demo);
+
 // --- Explanations (MVP_SPEC S12, ARCHITECTURE §6.1, DECISIONS D15) -----------------------------------------------
 
 var explanationOptions = builder.Configuration.GetSection(ExplanationOptions.SectionName).Get<ExplanationOptions>() ?? new ExplanationOptions();
-var explanationError = ValidateExplanationOptions(explanationOptions);
+var explanationError = ValidateExplanationOptions(explanationOptions, demo.Enabled);
 if (explanationError is not null)
 {
     throw new InvalidOperationException($"Invalid {ExplanationOptions.SectionName} configuration: {explanationError}");
@@ -119,8 +126,12 @@ if (explanationError is not null)
 
 builder.Services.AddSingleton(explanationOptions);
 builder.Services.AddSingleton(new ExplanationAvailability(
-    !explanationOptions.IsFake || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")));
-if (explanationOptions.IsFake)
+    demo.Enabled || !explanationOptions.IsFake || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")));
+if (demo.Enabled)
+{
+    builder.Services.AddSingleton<IExplanationProvider, DemoMode.StoredOnlyExplanations>();
+}
+else if (explanationOptions.IsFake)
 {
     builder.Services.AddSingleton<FakeExplanationProvider>();
     builder.Services.AddSingleton<IExplanationProvider>(services => services.GetRequiredService<FakeExplanationProvider>());
@@ -136,7 +147,7 @@ builder.Services.AddScoped<ExplanationService>();
 // --- Speech (MVP_SPEC S13, ARCHITECTURE §6.2, DECISIONS D19) --------------------------------------------------------
 
 var speechOptions = builder.Configuration.GetSection(SpeechOptions.SectionName).Get<SpeechOptions>() ?? new SpeechOptions();
-var speechError = ValidateSpeechOptions(speechOptions);
+var speechError = ValidateSpeechOptions(speechOptions, demo.Enabled);
 if (speechError is not null)
 {
     throw new InvalidOperationException($"Invalid {SpeechOptions.SectionName} configuration: {speechError}");
@@ -144,8 +155,13 @@ if (speechError is not null)
 
 builder.Services.AddSingleton(speechOptions);
 builder.Services.AddSingleton(new SpeechAvailability(
-    !speechOptions.IsFake || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")));
-if (speechOptions.IsFake)
+    demo.Enabled || !speechOptions.IsFake || builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")));
+if (demo.Enabled)
+{
+    builder.Services.AddSingleton<ITextToSpeechProvider>(new DemoMode.StoredOnlySpeech(
+        speechOptions.IsFake ? FakeTextToSpeechProvider.ProviderName : SonioxSpeechProvider.ProviderName));
+}
+else if (speechOptions.IsFake)
 {
     builder.Services.AddSingleton<FakeTextToSpeechProvider>();
     builder.Services.AddSingleton<ITextToSpeechProvider>(services => services.GetRequiredService<FakeTextToSpeechProvider>());
@@ -189,6 +205,17 @@ builder.Services.AddRateLimiter(options =>
             context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
     });
+    if (demo.Enabled)
+    {
+        // A public demo: every API request counts against the client's per-minute budget (MVP_SPEC S17).
+        options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            context.Request.Path.StartsWithSegments("/api")
+                ? RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions { PermitLimit = demo.RequestsPerMinute, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 })
+                : RateLimitPartition.GetNoLimiter("static"));
+    }
+
     options.OnRejected = async (context, ct) =>
     {
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
@@ -196,7 +223,10 @@ builder.Services.AddRateLimiter(options =>
             context.HttpContext.Response.Headers.RetryAfter = ((int)retryAfter.TotalSeconds).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        await WriteProblemAsync(context.HttpContext, StatusCodes.Status429TooManyRequests, "Too many login attempts. Try again in a minute.", ErrorCodes.RateLimited);
+        var title = context.HttpContext.Request.Path.StartsWithSegments("/api/auth/login")
+            ? "Too many login attempts. Try again in a minute."
+            : "Too many requests. Try again in a minute.";
+        await WriteProblemAsync(context.HttpContext, StatusCodes.Status429TooManyRequests, title, ErrorCodes.RateLimited);
     };
 });
 
@@ -230,6 +260,21 @@ if (args.Contains("--migrate"))
     return;
 }
 
+// `--demo-warmup`: fill the demo database with the samples and pre-generated AI output, then exit (MVP_SPEC S17).
+if (args.Contains("--demo-warmup"))
+{
+    var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("DemoWarmup");
+    if (demo.Enabled)
+    {
+        logger.LogError("Run the demo warm-up with Demo:Enabled=false and real providers; a demo instance cannot generate anything.");
+        Environment.ExitCode = 2;
+        return;
+    }
+
+    Environment.ExitCode = await DemoWarmup.RunAsync(app.Services, Path.Combine(AppContext.BaseDirectory, "samples"), logger);
+    return;
+}
+
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -254,6 +299,11 @@ if (hostsSpa)
 }
 
 app.UseRouting();
+if (demo.Enabled)
+{
+    app.UseDemoReadOnly();
+}
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -266,6 +316,7 @@ if (app.Environment.IsDevelopment() || app.Environment.IsEnvironment("Testing"))
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
+app.MapDemoEndpoints();
 app.MapMeEndpoints();
 app.MapDocumentEndpoints();
 app.MapVocabularyEndpoints();
@@ -286,7 +337,7 @@ if (hostsSpa)
 
 app.Run();
 
-static string? ValidateExplanationOptions(ExplanationOptions options)
+static string? ValidateExplanationOptions(ExplanationOptions options, bool demo)
 {
     if (options.Type is not ("Fake" or "OpenRouter" or "OpenAI"))
     {
@@ -303,12 +354,13 @@ static string? ValidateExplanationOptions(ExplanationOptions options)
         return "Model is required for a real provider.";
     }
 
-    return !options.IsFake && string.IsNullOrWhiteSpace(options.ApiKey)
+    // A demo never calls the provider, so it needs no key.
+    return !demo && !options.IsFake && string.IsNullOrWhiteSpace(options.ApiKey)
         ? $"ApiKey is required for {options.Type} (dotnet user-secrets or the Providers__Explanation__ApiKey variable)."
         : null;
 }
 
-static string? ValidateSpeechOptions(SpeechOptions options)
+static string? ValidateSpeechOptions(SpeechOptions options, bool demo)
 {
     if (options.Type is not ("Fake" or "Soniox"))
     {
@@ -325,7 +377,7 @@ static string? ValidateSpeechOptions(SpeechOptions options)
         return null;
     }
 
-    if (string.IsNullOrWhiteSpace(options.ApiKey))
+    if (!demo && string.IsNullOrWhiteSpace(options.ApiKey))
     {
         return "ApiKey is required for Soniox (dotnet user-secrets or the Providers__Speech__ApiKey variable).";
     }

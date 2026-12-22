@@ -6,6 +6,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router } from '@angular/router';
 import { AccountApi } from '../../core/api/account-api';
+import { DemoMode } from '../../core/demo/demo-mode';
 import { toAppError } from '../../core/errors/problem-details';
 
 @Component({
@@ -17,6 +18,7 @@ import { toAppError } from '../../core/errors/problem-details';
 export class LoginPage {
   private readonly api = inject(AccountApi);
   private readonly router = inject(Router);
+  protected readonly demo = inject(DemoMode);
 
   /** Where to go after signing in (query parameter set by the guard or the 401 interceptor). */
   readonly returnUrl = input<string>();
@@ -26,6 +28,19 @@ export class LoginPage {
   protected readonly form = new FormGroup({ password: this.password });
   protected readonly busy = signal(false);
   protected readonly error = signal<string | undefined>(undefined);
+
+  /** MVP_SPEC S17: a visitor of the public demo enters without a password. */
+  protected enterDemo(): void {
+    this.busy.set(true);
+    this.error.set(undefined);
+    this.demo.enter().subscribe({
+      next: () => void this.router.navigateByUrl(safeReturnUrl(this.returnUrl())),
+      error: (failure: unknown) => {
+        this.busy.set(false);
+        this.error.set(toAppError(failure).message);
+      },
+    });
+  }
 
   protected submit(): void {
     this.password.markAsTouched();

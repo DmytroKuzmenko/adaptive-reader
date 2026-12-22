@@ -21,6 +21,7 @@ const FALLBACK: Record<string, string> = {
   rate_limited: 'Too many attempts. Wait a minute and try again.',
   unauthenticated: 'Your session has ended. Please sign in again.',
   invalid_explanation_language: 'This language is not supported.',
+  demo_read_only: 'This is a read-only demo. Run your own instance to import texts and save words.',
   speech_unavailable: 'Pronunciation is unavailable right now. Try again.',
   epub_invalid: 'This file cannot be read as an EPUB book. Books with DRM are not supported.',
   file_too_large: 'The file is larger than 20 MB.',

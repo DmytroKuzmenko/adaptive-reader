@@ -117,3 +117,26 @@ describe('LibraryPage', () => {
     expect(el.querySelector('a.doc')).not.toBeNull();
   });
 });
+
+describe('LibraryPage in the demo (MVP_SPEC S17)', () => {
+  it('hides adding, renaming, and deleting', async () => {
+    const { DemoMode } = await import('../../core/demo/demo-mode');
+    const { fixture, http, el } = await render();
+    TestBed.inject(DemoMode).load().subscribe();
+    http.expectOne('/api/demo').flush({ enabled: true, repositoryUrl: null });
+    http.expectOne('/api/documents').flush([doc]);
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.textContent).not.toContain('Add text');
+    expect(el.querySelector(`[aria-label="Actions for ${doc.title}"]`)).toBeNull();
+    expect(el.querySelector('a.doc')).not.toBeNull();
+  });
+
+  it('shows placeholders while the documents load', async () => {
+    const { el } = await render();
+
+    expect(el.querySelectorAll('.skeleton').length).toBeGreaterThan(0);
+  });
+});
+

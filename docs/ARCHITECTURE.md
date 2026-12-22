@@ -278,6 +278,10 @@ public interface ITextToSpeechProvider
 
 `GET /api/me` reports `features.explanations` and `features.speech`. A feature is available when its provider type is not `Fake`, or when the environment is `Development`. This keeps the UI honest on a deployment without keys.
 
+## 6.4 Public demo mode (Slice 12)
+
+`Demo:Enabled` (MVP_SPEC S17, D20) changes composition, not modules: a middleware in `Api/Demo` refuses non-`GET` API requests except sign-in, explanations, and speech with 403 `demo_read_only`; `IExplanationProvider` and `ITextToSpeechProvider` are replaced by stored-only implementations that always fail (the speech one keeps the warm-up provider's name, which is part of the clip key); a global fixed-window rate limiter partitions `/api` by client IP. `DemoWarmup` (`--demo-warmup`) uses the normal services with real providers to seed and pre-generate. The health endpoint reports applied migrations and answers 503 `migrations_pending` when the schema is behind the code.
+
 ## 7. API contract and client generation
 
 The API is the contract between backend and frontend. It is documented by the generated OpenAPI file (`/openapi/v1.json` in development). The frontend generates TypeScript types from it with a script (`npm run api:types`) and commits the output, so a contract change shows up in a diff and CI fails if the committed types are stale. Endpoint shapes are specified in [MVP_SPEC.md](MVP_SPEC.md#6-user-stories-and-acceptance-criteria) and per slice in the implementation plan.

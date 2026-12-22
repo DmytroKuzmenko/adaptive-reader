@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from '@angular/material/bottom-sheet';
 import { Explanation } from '../../core/api/api-types';
 import { SpeechPlayer } from '../../core/speech/speech-player';
-import { SelectionSheet, SelectionSheetData } from './selection-sheet';
+import { DEMO_NOT_STORED_MESSAGE, SelectionSheet, SelectionSheetData } from './selection-sheet';
 
 const explanation: Explanation = {
   id: 'x1',
@@ -209,6 +209,18 @@ describe('SelectionSheet Listen (MVP_SPEC S13)', () => {
     click('Close');
 
     expect(player.stop).toHaveBeenCalled();
+  });
+});
+
+describe('SelectionSheet in the demo (MVP_SPEC S17)', () => {
+  it('explains a missing stored explanation instead of offering a retry', () => {
+    const { el, http, click, fixture } = setup({ demo: true });
+    click('Explain');
+    http.expectOne('/api/explanations/stream').flush(sse('error', { code: 'explanation_unavailable', message: 'The explanation service is unavailable. Try again.' }));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[role=alert]')?.textContent).toContain(DEMO_NOT_STORED_MESSAGE);
+    expect(Array.from(el.querySelectorAll('button')).some((b) => b.textContent?.includes('Retry'))).toBe(false);
   });
 });
 

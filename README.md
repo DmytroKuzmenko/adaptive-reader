@@ -1,59 +1,90 @@
 # Adaptive Reader
 
-Adaptive Reader is a personal language-learning reader for German and English.
+[![CI](https://github.com/DmytroKuzmenko/adaptive-reader/actions/workflows/ci.yml/badge.svg)](https://github.com/DmytroKuzmenko/adaptive-reader/actions/workflows/ci.yml)
+![.NET 10](https://img.shields.io/badge/.NET-10-512BD4)
+![Angular](https://img.shields.io/badge/Angular-22-DD0031)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-336791)
 
-The goal is to turn normal reading into an adaptive learning process: the application should understand the learner's current vocabulary, help with pronunciation and comprehension, simplify difficult passages when needed, and deliberately reuse words that are due for review.
+**A reader for German and English books that explains a word in the sentence where you met it, says it aloud, and remembers it for you.** Built as a daily tool by its author and as a portfolio project for full-stack .NET with production-minded AI integration.
 
-> Status: the backend walking skeleton (Slice 1), the Angular reader (Slice 2), text import (Slice 3) and reading progress (Slice 4) are implemented: the API serves two synthetic sample documents from PostgreSQL and the web app lets you browse and read them. You can paste texts, rename and delete them, and your reading position is saved and restored. See [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) for the build order.
+| Reading, with the action sheet | Vocabulary | Every place a word was met |
+|---|---|---|
+| ![Reader](docs/images/reader.png) | ![Vocabulary](docs/images/vocabulary.png) | ![Vocabulary item](docs/images/vocabulary-item.png) |
 
-## Core idea
+## What it does
 
-> Reading material should adapt to the learner, and the learner model should improve through reading.
+- **Read real books.** Paste text or upload an EPUB; chapters come from the book's table of contents, sentences from a rule-based, lossless splitter. Reading position is saved per document. Works on a phone.
+- **Explain in context.** Tap a word, select a phrase, or take the whole sentence: a language model explains it *as used in this sentence* (headword, part of speech, meaning here, translation, a simple paraphrase, a grammar note), streamed field by field, in the reader's own language.
+- **Hear it.** Text-to-speech for the selection or the sentence, at normal or slow speed; each text is generated once and cached.
+- **Keep it.** Save a word or phrase with the sentence it came from; the vocabulary page shows every encounter and jumps back into the book. Only an explicit save copies AI suggestions into your data.
+- **Know what it costs.** Tokens, latency, cache hits, and cost per month, from the database; traces of every model call via OpenTelemetry.
+- **Measure quality.** An offline evaluation harness scores explanations on 44 German and English cases per model and prompt version.
 
-A traditional reader shows text. Adaptive Reader should also answer questions such as:
+Out of scope for now (see [ROADMAP](docs/ROADMAP.md)): adapting texts to a CEFR level, review scheduling, speech recognition, search over reading history.
 
-- What does this word mean in this specific sentence?
-- How is this word or sentence pronounced?
-- Have I seen this word before, and where?
-- Which words in this chapter are probably new for me?
-- Can this paragraph be rewritten at B1/B2 level without losing the meaning?
-- Can the next adapted text naturally reuse vocabulary I am learning?
+## Architecture
 
-The product is intended to be useful as a real everyday tool, not only as an AI demonstration.
+```mermaid
+flowchart LR
+  subgraph Browser
+    SPA["Angular SPA<br/>signals, standalone components"]
+  end
+  subgraph App["ASP.NET Core 10 (one container)"]
+    API["Minimal APIs<br/>cookie auth, ProblemDetails, SSE"]
+    Core["Core modules<br/>Library · Reading · Vocabulary<br/>Explanations · Speech · Usage"]
+    Prov["Providers<br/>the only place for vendor SDKs"]
+  end
+  DB[("PostgreSQL<br/>text, vocabulary,<br/>stored AI output, audio")]
+  LLM["OpenRouter<br/>(language models)"]
+  TTS["Soniox<br/>(text-to-speech)"]
+  OTel["OTLP collector<br/>(optional)"]
+  SPA -- "JSON / SSE" --> API --> Core --> DB
+  Core -- "IExplanationProvider<br/>ITextToSpeechProvider" --> Prov
+  Prov --> LLM
+  Prov --> TTS
+  App -. traces, metrics .-> OTel
+```
 
-## What the first release does
+A modular monolith: `Api → Core`, `Api → Providers → Core`; Core never references a vendor SDK. Deterministic data (documents, sentences, progress, vocabulary, encounters) is separate from probabilistic AI output, which is stored with its provider, model, and prompt version and never treated as authoritative ([ARCHITECTURE](docs/ARCHITECTURE.md), [DECISIONS](docs/DECISIONS.md): 19 recorded decisions with alternatives).
 
-The MVP is a reader with a vocabulary memory: paste German or English text or upload an EPUB book, read it on a phone or laptop with saved progress, select a word, phrase, or sentence, get a contextual explanation streamed into the reader, hear it pronounced, and save it to *Learning* together with the sentence where it was met.
+## AI engineering at a glance
 
-Adaptation to CEFR level, review scheduling, speech recognition, and search over reading history are later roadmap phases. The exact scope, acceptance criteria, and non-goals are in [docs/MVP_SPEC.md](docs/MVP_SPEC.md).
+| Concern | How it is handled | Where |
+|---|---|---|
+| Provider boundary | Domain interfaces in Core; one adapter each (OpenRouter over `Microsoft.Extensions.AI` `IChatClient`, Soniox over `HttpClient`); fakes for tests and development | [ARCHITECTURE §6](docs/ARCHITECTURE.md), D8, D15 |
+| Structured output | Strict JSON schema, validation, invalid output retried once | `ExplanationPrompts`, `ExplanationContentParser` |
+| Streaming | Server-Sent Events with complete fields only, `reset` when the second attempt starts | MVP_SPEC S12 |
+| Resilience | At most two attempts around the whole streamed operation, per-attempt timeout, SDK retries off (tested) | `ChatClientExplanationProvider` |
+| AI output as data | Stored with provider, model, prompt version, tokens, latency, cost; never copied into vocabulary without the user | ARCHITECTURE §5, D7 |
+| Caching | Sentence-local cache key including the prompt version; cache hits counted per request | `ExplanationCacheKey`, S16 |
+| Cost | Per call: reported by OpenRouter, or estimated from a price table; monthly usage in the app | `PricingOptions`, *Settings → AI usage* |
+| Observability | OpenTelemetry: GenAI semantic-convention spans for model calls, own spans and metrics, OTLP export on demand | D16 |
+| Quality | Offline evaluation: 44 synthetic German/English cases, deterministic checks plus an LLM judge, Markdown reports | [evals/](evals/README.md), D17 |
+| Abuse and cost safety | Public demo answers only from pre-generated rows; a cache miss is 503, never a model call; writes refused; per-IP rate limit | MVP_SPEC S17 |
+
+## Engineering
+
+- **Tests:** 223 backend unit tests (text splitting, EPUB conversion, cache keys, parsers, pricing), 227 integration tests against a real PostgreSQL in Testcontainers (every endpoint, ownership, error codes, demo mode, provider adapters against stub HTTP with recorded fixtures), 16 for the evaluation harness, 139 Angular tests. No test calls a real model.
+- **CI** (GitHub Actions): build and tests for backend and frontend, an OpenAPI snapshot that keeps the generated TypeScript types honest, an evaluation run against the fake provider, and a production image build. A manual workflow runs evaluations against real models.
+- **Delivery:** one multi-stage Docker image (Angular build → .NET publish → non-root runtime), Docker Compose with a one-shot migration service, a reverse-proxy-ready configuration, and a read-only public demo mode.
+- **Process:** built in vertical slices, each with its tests and acceptance criteria ([IMPLEMENTATION_PLAN](docs/IMPLEMENTATION_PLAN.md)); behaviour lives in [MVP_SPEC](docs/MVP_SPEC.md).
+
+## Status
+
+The MVP (12 slices) is implemented. Two things wait for API keys: the first evaluation report with real models (which also chooses the production model) and the live check of the Soniox voices. Until then the app runs end to end with fake providers.
 
 ## Documentation
 
 | Document | Purpose |
 |---|---|
-| [docs/MVP_SPEC.md](docs/MVP_SPEC.md) | What the first release does: scope, workflows, acceptance criteria, edge cases, persisted data |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Backend and frontend structure, domain model, provider boundaries, testing, deployment |
+| [docs/MVP_SPEC.md](docs/MVP_SPEC.md) | What the first release does: stories S1–S17, workflows, acceptance criteria, edge cases |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Structure, domain model, provider boundaries, testing, deployment |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Architecture and product decisions with alternatives and consequences |
-| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | Vertical slices to build the MVP, plus open decisions |
-| [docs/CLOUD_HANDOFF-2026-11-04.md](docs/CLOUD_HANDOFF-2026-11-04.md) | Cloud checkpoint, stacked PR graph, duplicate S3 reconciliation and local verification |
-| [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) | Long-term product vision and feature ideas |
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Phases after the MVP and portfolio checkpoints |
+| [docs/IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md) | The slices, with tests, acceptance criteria, and what was verified |
+| [evals/README.md](evals/README.md) | How explanation quality is measured |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Candidates after the MVP, behind a usefulness filter |
+| [docs/PROJECT_VISION.md](docs/PROJECT_VISION.md) | Long-term product vision |
 | [CLAUDE.md](CLAUDE.md) | Working rules for coding-agent sessions |
-
-## Technology
-
-- ASP.NET Core on .NET 10 (LTS), minimal APIs, EF Core 10, PostgreSQL 17 (Npgsql provider)
-- Angular / TypeScript
-- Docker Compose for local dependencies and deployment
-- xUnit, Testcontainers for integration tests
-- `Microsoft.Extensions.AI` for contextual explanations (paid models through OpenRouter; a fake provider without a key) and Soniox text-to-speech for pronunciation (Slice 11), both behind domain interfaces with fakes for tests
-- OpenTelemetry for provider calls and an offline evaluation harness with committed reports (planned, Slice 9)
-
-The architecture is a modular monolith. Technologies are added when a requirement justifies them, not for their own sake; see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Design principle
-
-AI supports the learning workflow; it is not the product. Deterministic data (documents, reading progress, vocabulary state, encounters) is kept separate from probabilistic AI output, which is never treated as authoritative: explanations are stored with provider, model, and prompt version; generated audio clips are stored with provider and voice.
 
 ## Run locally
 
@@ -120,20 +151,6 @@ Migrations live in `src/AdaptiveReader.Core/Persistence/Migrations`. To add one 
 dotnet ef migrations add <Name> --project src/AdaptiveReader.Core --startup-project src/AdaptiveReader.Api --output-dir Persistence/Migrations
 ```
 
-## AI engineering at a glance
-
-| Concern | How it is handled | Where |
-|---|---|---|
-| Provider boundary | Domain interface in Core; one adapter over `Microsoft.Extensions.AI` `IChatClient`; a fake for tests | [ARCHITECTURE §6](docs/ARCHITECTURE.md), D8, D15 |
-| Structured output | Strict JSON schema, validation, invalid output retried once | `ExplanationPrompts`, `ExplanationContentParser` |
-| Streaming | Server-Sent Events with complete fields only, `reset` when the second attempt starts | MVP_SPEC S12 |
-| Resilience | At most two attempts around the whole streamed operation, per-attempt timeout, SDK retries off (tested) | `ChatClientExplanationProvider` |
-| AI output as data | Stored with provider, model, prompt version, tokens, latency, cost; never copied into vocabulary without the user | ARCHITECTURE §5, D7 |
-| Caching | Sentence-local cache key including the prompt version; cache hits counted per request | `ExplanationCacheKey`, S16 |
-| Cost | Per call: reported by OpenRouter, or estimated from a price table; monthly usage in the app | `PricingOptions`, *Settings → AI usage* |
-| Observability | OpenTelemetry: GenAI semantic-convention spans for model calls, own spans and metrics, OTLP export on demand | D16 |
-| Quality | Offline evaluation: 44 synthetic German/English cases, deterministic checks plus an LLM judge, Markdown reports | [evals/](evals/README.md), D17 |
-
 ## Explanations (AI)
 
 *Explain* in the reader sends the selected word, phrase, or sentence with its neighbouring sentences to a language model and streams a structured answer back (headword, part of speech, meaning here, translation, a simple paraphrase, a grammar note), written in the explanation language from *Settings*. Results are stored with provider, model, and prompt version, and the same selection in the same sentence is answered from the database the next time. See [MVP_SPEC S12](docs/MVP_SPEC.md) and [ARCHITECTURE §6.1](docs/ARCHITECTURE.md).
@@ -196,6 +213,20 @@ This builds the image, starts PostgreSQL, runs the one-shot `migrate` service (`
 - **Backups.** The data is in the `postgres-data` volume. Back it up from a host cron job, for example `docker compose exec -T postgres pg_dump -U adaptive_reader adaptive_reader | gzip > backup-$(date +%F).sql.gz`, and copy the file off the server.
 - **Logs**: `docker compose --profile prod logs -f app` (JSON lines).
 
+## Public demo
+
+A public instance runs the same image in a read-only mode (MVP_SPEC S17): visitors enter without a password, the sample texts are the only documents, writes return 403 `demo_read_only`, and explanations and audio come only from rows generated in advance, so no visitor can cause a model call. Requests are rate-limited per IP.
+
+```bash
+# 1. Once, with real providers and DEMO_ENABLED=false: seed the samples and pre-generate the planned explanations
+#    and audio (samples/demo-warmup.json); the planned words are saved, so the demo underlines them.
+docker compose --profile prod run --rm app --demo-warmup
+# 2. Then serve it read-only, without any provider keys (provider types and voices stay as in step 1).
+DEMO_ENABLED=true DEMO_REPOSITORY_URL=https://github.com/<owner>/adaptive-reader docker compose --profile prod up -d
+```
+
+Never enable the demo on your own instance, and never point it at a database with your own texts.
+
 ## Tests
 
 ```bash
@@ -217,7 +248,7 @@ CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on
 ## Repository layout
 
 ```text
-src/AdaptiveReader.Api        host, endpoints, cookie auth, DI, OpenAPI, SPA hosting in the image
+src/AdaptiveReader.Api        host, endpoints, cookie auth, demo mode, DI, OpenAPI, SPA hosting in the image
 src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
 src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenRouter / OpenAI); TTS adapter arrives in Slice 11
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration), Evals.Tests
@@ -227,7 +258,3 @@ samples/                      synthetic sample texts used by the development see
 docs/                         product and architecture documentation
 Dockerfile, compose.yaml      production image; PostgreSQL for development, the full stack under the `prod` profile
 ```
-
-## Portfolio intent
-
-Adaptive Reader is also intended to demonstrate full-stack engineering in a real product context: domain modelling for a learning domain, clear API contracts, database design, AI integration with explicit boundaries and versioned output, streaming structured output, cost tracking and offline evaluation of model quality, automated testing, and architectural trade-offs made deliberately.

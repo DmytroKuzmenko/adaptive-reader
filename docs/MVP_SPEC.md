@@ -295,9 +295,11 @@ Criteria are written so that another coding agent can implement them without inv
 
 **S17. A public demo instance cannot be abused.**
 
-- With `Demo:Enabled=true` the instance serves only the seeded public-domain documents. Import, rename, delete, vocabulary writes, and settings changes return 403 `demo_read_only`; progress is kept in the browser only.
-- Explanations and audio are served only from storage pre-generated with the `--demo-warmup` switch; a request that would need a provider call returns 503 `explanation_unavailable` / `speech_unavailable`. A visitor can never cause a paid provider call.
-- Requests are rate-limited per IP; the UI shows a *Demo* banner linking to the repository.
+- With `Demo:Enabled=true` the instance serves only the seeded sample documents (synthetic, D13). Every non-`GET` API request other than `/api/auth/*`, `/api/explanations*`, and `/api/speech/clips` returns 403 `demo_read_only` before reaching an endpoint: import, rename, delete, reading progress, vocabulary writes, and settings. Reading progress is not kept at all in the demo; the reader does not send it.
+- A visitor enters without a password: `GET /api/demo` (anonymous) answers `{ enabled, repositoryUrl }`, the login page then offers *Open the demo*, which calls `POST /api/auth/demo` (404 on a normal instance; rate-limited like login) and gets a session cookie for the owner user.
+- Explanations and audio are served only from storage pre-generated with the `--demo-warmup` switch; the demo's providers can only fail, so a cache miss or *Regenerate* returns 503 `explanation_unavailable` / `speech_unavailable`. A visitor can never cause a paid provider call. The warm-up (run once with real providers and `Demo:Enabled=false`; it refuses to run on a demo instance) seeds the samples, sets the explanation language to English, saves the selections of `samples/demo-warmup.json` as vocabulary so the reader underlines them, and stores their explanations and audio plus audio for their sentences. In the demo the action sheet hides *Save to Learning* and explains a miss ("only the underlined words") instead of offering *Retry*.
+- A demo needs no provider keys; it keeps the provider types and voices of the warm-up, because the stored audio is keyed by them.
+- Requests to `/api` are rate-limited per IP (`Demo:RequestsPerMinute`, default 60; 429 `rate_limited`); the UI shows a *Demo* banner linking to the repository and hides *Add text* and the rename/delete menu.
 
 ## 7. Important edge cases
 

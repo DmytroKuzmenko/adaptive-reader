@@ -40,6 +40,49 @@
         }
       }
     },
+    "/api/demo": {
+      "get": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "GetDemoInfo",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoInfoResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/demo": {
+      "post": {
+        "tags": [
+          "Demo"
+        ],
+        "operationId": "EnterDemo",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/me/ai-usage": {
       "get": {
         "tags": [
@@ -1354,6 +1397,24 @@
           }
         }
       },
+      "DemoInfoResponse": {
+        "required": [
+          "enabled",
+          "repositoryUrl"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "repositoryUrl": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "DocumentResponse": {
         "required": [
           "id",
@@ -1653,12 +1714,17 @@
       },
       "HealthResponse": {
         "required": [
-          "status"
+          "status",
+          "appliedMigrations"
         ],
         "type": "object",
         "properties": {
           "status": {
             "type": "string"
+          },
+          "appliedMigrations": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -2210,6 +2276,9 @@
   "tags": [
     {
       "name": "Health"
+    },
+    {
+      "name": "Demo"
     },
     {
       "name": "Me"

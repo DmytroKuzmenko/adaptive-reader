@@ -197,3 +197,13 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 **Alternatives.** OpenAI directly for chat and speech (one vendor, but one family of models to compare and a higher speech price). A free model for testing (rejected: tests must not call a network model, the free tier allows 50 requests a day without credits, while one evaluation run needs 88, free models change without notice, which breaks report comparability, and free providers are more likely to log the user's book texts). Anthropic or Google directly (each is one vendor again; both remain reachable through OpenRouter for comparison).
 
 **Consequences.** Structured-output support varies per provider endpoint, so `require_parameters` is mandatory, and the adapter's validation and second attempt remain the safety net. An extra network hop and OpenRouter's top-up fee are accepted. Soniox has no .NET SDK; the Slice 11 adapter uses `HttpClient` with the same resilience rules as explanations. `Type = OpenAI` stays available for a direct OpenAI account. Evaluations take `OPENROUTER_API_KEY` from the environment or the repository secret of the same name.
+
+## D20. The public demo answers only from storage
+
+**Decision.** The portfolio demo is the production image with `Demo:Enabled=true`: read-only, entered without a password, sample texts only, and with providers that can only fail, so explanations and audio come exclusively from rows a one-off `--demo-warmup` run generated with real providers. A middleware refuses every write; `/api` is rate-limited per IP.
+
+**Reason.** A reviewer should be able to tap a word and see a real explanation within seconds, but a public URL must never spend the author's money or accept other people's texts. Making the provider unable to answer is a stronger guarantee than a budget or a rate limit alone: no request path, including *Regenerate*, can reach a model.
+
+**Alternatives.** A live demo with real providers and a spending cap (one leaked script empties the budget; texts typed by visitors would be stored). A video or GIF only (nothing to try). A separate demo build or branch (two things to keep in step).
+
+**Consequences.** Only the planned selections are explained in the demo; the UI underlines them and explains a miss instead of offering a retry. The warm-up must run with the same speech provider and voices the demo is configured with. The author's own instance never enables the mode.

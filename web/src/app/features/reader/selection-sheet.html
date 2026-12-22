@@ -64,7 +64,9 @@
       @case ('error') {
         <div class="problem" role="alert">
           <p>{{ $any(state()).message }}</p>
-          <button mat-stroked-button type="button" (click)="explain()">Retry</button>
+          @if ($any(state()).retry) {
+            <button mat-stroked-button type="button" (click)="explain()">Retry</button>
+          }
         </div>
       }
       @case ('done') {
