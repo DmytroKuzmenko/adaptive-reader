@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MATERIAL_ANIMATIONS } from '@angular/material/core';
-import { Router, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, provideRouter } from '@angular/router';
+import { of } from 'rxjs';
 import { DocumentDetail, Section } from '../../core/api/api-types';
 import { ReaderPage } from './reader-page';
 
@@ -219,15 +220,49 @@ describe('ReaderPage vocabulary (MVP_SPEC S9–S11)', () => {
     expect(el.querySelector('.sentence.selected')).toBeNull();
   });
 
-  it('shows Saved instead of the save action for an already saved form', async () => {
+  it('shows Saved for an already saved form and opens its vocabulary item', async () => {
     const { fixture, el } = await open();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     token(el, 'Hund').click();
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(button('Saved').disabled).toBe(true);
     expect(button('Save to Learning')).toBeUndefined();
-    button('Close').click();
-    await fixture.whenStable();
+    button('Saved').click();
+    await vi.waitFor(() => expect(navigate).toHaveBeenCalledWith(['/vocabulary', 'item-1']));
   });
 });
+
+describe('ReaderPage jump to a sentence (MVP_SPEC S11)', () => {
+  it('scrolls to the sentence in the fragment and reports it as the position', async () => {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    window.scrollTo = vi.fn();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { fragment: of('c') } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ReaderPage);
+    fixture.componentRef.setInput('documentId', docId);
+    fixture.componentRef.setInput('sectionId', 's0');
+    fixture.detectChanges();
+    http
+      .expectOne(`/api/documents/${docId}`)
+      .flush({ ...detail, progress: { sectionId: 's0', sentenceId: 'a', percent: 0, updatedAt: '2026-11-05T00:00:00Z' } });
+    http.expectOne(`/api/documents/${docId}/sections/s0`).flush(section0);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(http.expectOne(`/api/documents/${docId}/progress`).request.body).toEqual({ sectionId: 's0', sentenceId: 'c' });
+    const target = (fixture.nativeElement as HTMLElement).querySelector('[data-sentence-id="c"]')!;
+    expect(target.classList).toContain('jump');
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
+  });
+});
+

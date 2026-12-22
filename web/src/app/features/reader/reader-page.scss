@@ -90,3 +90,18 @@
   text-decoration: underline 2px var(--mat-sys-primary);
   text-underline-offset: 3px;
 }
+
+// The sentence a vocabulary link pointed to: highlighted briefly after the jump.
+.sentence.jump {
+  animation: jump-highlight 2.5s ease-out;
+  border-radius: 4px;
+}
+
+@keyframes jump-highlight {
+  from {
+    background: var(--mat-sys-tertiary-container);
+  }
+  to {
+    background: transparent;
+  }
+}

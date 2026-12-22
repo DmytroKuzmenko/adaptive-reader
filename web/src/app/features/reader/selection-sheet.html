@@ -6,8 +6,8 @@
   }
   @if (!isSentence()) {
     <button mat-stroked-button type="button" (click)="selectSentence()"><mat-icon>notes</mat-icon>Sentence</button>
-    @if (data.saved) {
-      <button mat-stroked-button type="button" disabled><mat-icon>check</mat-icon>Saved</button>
+    @if (data.savedItemId; as itemId) {
+      <button mat-stroked-button type="button" (click)="openSaved(itemId)"><mat-icon>check</mat-icon>Saved</button>
     } @else {
       <!-- With explanations on, Explain is the primary action; otherwise saving is. -->
       @if (data.explanations) {

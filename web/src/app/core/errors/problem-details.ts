@@ -8,6 +8,8 @@ export interface AppError {
   status: number;
   /** Set on `duplicate_document`: the document that already has this text. */
   documentId?: string;
+  /** Set on `headword_taken`: the item that already has this headword. */
+  vocabularyItemId?: string;
 }
 
 const FALLBACK: Record<string, string> = {
@@ -44,6 +46,7 @@ export function toAppError(error: unknown): AppError {
       status: error.status,
     };
     if (typeof record['documentId'] === 'string') result.documentId = record['documentId'];
+    if (typeof record['vocabularyItemId'] === 'string') result.vocabularyItemId = record['vocabularyItemId'];
     return result;
   }
   return { code: defaultCode(error.status), message: genericMessage(error.status), status: error.status };

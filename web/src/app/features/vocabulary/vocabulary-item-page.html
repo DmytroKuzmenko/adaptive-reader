@@ -1,0 +1,97 @@
+<mat-toolbar class="bar">
+  <a mat-icon-button routerLink="/vocabulary" aria-label="Back to vocabulary"><mat-icon>arrow_back</mat-icon></a>
+  <span class="title">{{ current()?.headword ?? '' }}</span>
+  @if (current(); as item) {
+    <button mat-icon-button type="button" aria-label="Delete item" (click)="deleteItem(item)"><mat-icon>delete</mat-icon></button>
+  }
+</mat-toolbar>
+
+@if (item.isLoading() || busy()) {
+  <mat-progress-bar mode="indeterminate" aria-label="Loading" />
+}
+
+<main class="content">
+  @if (loadError(); as err) {
+    <section class="state" role="alert">
+      <p>{{ err.status === 404 ? 'This item no longer exists.' : err.message }}</p>
+      <a mat-flat-button routerLink="/vocabulary">Back to vocabulary</a>
+    </section>
+  } @else if (current(); as item) {
+    <section class="head">
+      @if (editingHeadword()) {
+        <form [formGroup]="headwordForm" (ngSubmit)="saveHeadword(item)" class="headword-form" novalidate>
+          <mat-form-field class="grow">
+            <mat-label>Headword</mat-label>
+            <input matInput formControlName="headword" autocomplete="off" />
+            @if (headwordForm.controls.headword.invalid) {
+              <mat-error>Enter 1–100 characters with at least one letter.</mat-error>
+            }
+          </mat-form-field>
+          <button mat-flat-button type="submit" [disabled]="busy()">Save</button>
+          <button mat-button type="button" (click)="editingHeadword.set(false)">Cancel</button>
+        </form>
+        @if (headwordError(); as err) {
+          <p class="problem" role="alert">
+            {{ err.message }}
+            @if (err.vocabularyItemId) {
+              <a [routerLink]="['/vocabulary', err.vocabularyItemId]">Open the other item</a>
+            }
+          </p>
+        }
+      } @else {
+        <h1 class="headword">
+          {{ item.headword }}
+          <button mat-icon-button type="button" aria-label="Edit headword" (click)="startHeadwordEdit(item)"><mat-icon>edit</mat-icon></button>
+        </h1>
+      }
+      <mat-button-toggle-group [value]="item.status" (change)="setStatus(item, $event.value)" aria-label="Status" hideSingleSelectionIndicator>
+        <mat-button-toggle value="Learning">Learning</mat-button-toggle>
+        <mat-button-toggle value="Known">Known</mat-button-toggle>
+      </mat-button-toggle-group>
+      <p class="meta">{{ item.language === 'de' ? 'Deutsch' : 'English' }} · saved {{ item.createdAt | date: 'mediumDate' }}</p>
+    </section>
+
+    <h2 class="encounters-title">Encounters ({{ item.encounters.length }})</h2>
+    @if (item.encounters.length === 0) {
+      <p class="meta">No encounters left. The item stays until you delete it.</p>
+    }
+    <ul class="encounters">
+      @for (encounter of item.encounters; track encounter.id) {
+        <li class="encounter">
+          @let parts = split(encounter.sentenceText, encounter.surfaceForm);
+          <p class="sentence">{{ parts.before }}<mark>{{ parts.match }}</mark>{{ parts.after }}</p>
+          <p class="source">
+            {{ encounter.documentTitle }} · {{ encounter.createdAt | date: 'mediumDate' }}
+            @if (!readerLink(encounter)) {
+              <span>(document deleted)</span>
+            }
+          </p>
+          @if (editingNote() === encounter.id) {
+            <form [formGroup]="noteForm" (ngSubmit)="saveNote(item, encounter)" class="note-form" novalidate>
+              <mat-form-field class="grow">
+                <mat-label>Note</mat-label>
+                <textarea matInput formControlName="note" rows="2"></textarea>
+                @if (noteForm.controls.note.hasError('maxlength')) {
+                  <mat-error>At most 1000 characters.</mat-error>
+                }
+              </mat-form-field>
+              <div class="actions">
+                <button mat-flat-button type="submit" [disabled]="busy()">Save note</button>
+                <button mat-button type="button" (click)="editingNote.set(undefined)">Cancel</button>
+              </div>
+            </form>
+          } @else if (encounter.note) {
+            <p class="note">{{ encounter.note }}</p>
+          }
+          <div class="actions">
+            @if (readerLink(encounter); as link) {
+              <a mat-stroked-button [routerLink]="link" [fragment]="encounter.sentenceId ?? undefined"><mat-icon>menu_book</mat-icon>Open in reader</a>
+            }
+            <button mat-button type="button" (click)="startNoteEdit(encounter)"><mat-icon>edit_note</mat-icon>{{ encounter.note ? 'Edit note' : 'Add note' }}</button>
+            <button mat-button type="button" [attr.aria-label]="'Delete encounter: ' + encounter.sentenceText" (click)="deleteEncounter(item, encounter)"><mat-icon>delete_outline</mat-icon>Delete</button>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</main>

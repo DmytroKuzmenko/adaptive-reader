@@ -32,6 +32,16 @@ export const routes: Routes = [
         loadComponent: () => import('./features/reader/reader-page').then((m) => m.ReaderPage),
       },
       {
+        path: 'vocabulary',
+        title: 'Vocabulary · Adaptive Reader',
+        loadComponent: () => import('./features/vocabulary/vocabulary-list-page').then((m) => m.VocabularyListPage),
+      },
+      {
+        path: 'vocabulary/:id',
+        title: 'Vocabulary item · Adaptive Reader',
+        loadComponent: () => import('./features/vocabulary/vocabulary-item-page').then((m) => m.VocabularyItemPage),
+      },
+      {
         path: 'settings',
         title: 'Settings · Adaptive Reader',
         loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),

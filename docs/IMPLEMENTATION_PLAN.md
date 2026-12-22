@@ -294,7 +294,7 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 
 ---
 
-## Slice 10 ☐ Vocabulary page with encounters
+## Slice 10 ☑ Vocabulary page with encounters
 
 **User-visible outcome.** A *Vocabulary* page lists saved items with filters and search; an item page shows every encounter with its sentence and document and jumps back into the reader; status, headword, notes, and encounters can be edited or deleted.
 
@@ -307,6 +307,14 @@ Status legend: ☐ not started · ◐ in progress · ☑ done. Update the checkb
 **Tests.** Integration for every endpoint including paging bounds, search matching on the normalised headword, 409 on headword collision, deleting the last encounter keeps the item.
 
 **Acceptance criteria.** S11 in full; W5 workflow end to end.
+
+**Status.** Implemented on branch `slice-10-vocabulary-page` (stacked on Slice 9). Notes:
+- `VocabularyService.UpdateAsync` owns the headword rules (409 with the other item's id, casing-only changes allowed, a concurrent conflict mapped to the same 409); reads and the encounter edits are plain EF queries in the endpoints, each scoped through the owning user's item. Deleting the last encounter keeps the item.
+- The list page loads 50 items at a time with *Load more*; language and status filters are toggles; search is debounced (300 ms) and only the newest request may update the list. The item page edits headword, status, and notes in place and confirms deletions.
+- The reader honours `#<sentenceId>`: it scrolls there, highlights it, and reports it as the position. In the action sheet, *Saved* now opens the vocabulary item (MVP_SPEC S9).
+- Manual check (production compose stack, Playwright as a Pixel 7, *Die Verwandlung*): three saves from the reader → list newest first; search `GESCH` → `geschehen`; status Known and a Russian note; renaming `erwachen` to `Geschehen` → the collision message with a link; *Open in reader* after scrolling away → the reader centred and highlighted the saved sentence and the URL kept the fragment; *Saved* → the item; the Known filter → `erwachen`.
+- Tests: Api 191 (list order and latest encounter, filters, normalised search, paging and its bounds, detail with reader references, ownership 404s, status and headword changes, collision 409 across and within languages, invalid changes, notes, encounter of another item, last-encounter deletion, item deletion), web 117 (list filters, debounce, load more, stale response, empty state; item page collision, status, note, deletions; reader fragment jump; *Saved* opens the item).
+- New error codes: `invalid_paging`, `invalid_status`, `vocabulary_item_not_found`, `encounter_not_found`, `headword_taken`.
 
 **Depends on.** Slice 9 in the order of work; functionally it needs only Slice 7. Moved after the AI slices: the explanation flow is more valuable for daily reading and for the portfolio than browsing saved items, and saving already works from Slice 7.
 

@@ -14,8 +14,8 @@ export interface SelectionSheetData {
   sentenceText: string;
   text: string;
   kind: 'word' | 'phrase';
-  /** The selection equals a surface form already saved from this sentence. */
-  saved: boolean;
+  /** The vocabulary item when the selection equals a surface form already saved from this sentence. */
+  savedItemId?: string;
   /** Words and phrases with a letter can be saved (MVP_SPEC edge cases). */
   canSave: boolean;
   /** `features.explanations` from `GET /api/me` (MVP_SPEC S15). */
@@ -24,12 +24,11 @@ export interface SelectionSheetData {
   targetLanguage: string;
 }
 
-/** Saving, optionally prefilled from the explanation (only an explicit save copies AI output, ARCHITECTURE §5). */
-export interface SelectionSheetResult {
-  action: 'save';
-  headword?: string;
-  note?: string;
-}
+/**
+ * Saving, optionally prefilled from the explanation (only an explicit save copies AI output, ARCHITECTURE §5), or
+ * opening the vocabulary item the selection is already saved as (MVP_SPEC S9).
+ */
+export type SelectionSheetResult = { action: 'save'; headword?: string; note?: string } | { action: 'open'; itemId: string };
 
 interface Row {
   name: string;
@@ -134,6 +133,10 @@ export class SelectionSheet {
         ? { action: 'save', headword: explanation.headword ?? undefined, note: explanation.meaningInContext }
         : { action: 'save' },
     );
+  }
+
+  protected openSaved(itemId: string): void {
+    this.ref.dismiss({ action: 'open', itemId });
   }
 
   protected close(): void {

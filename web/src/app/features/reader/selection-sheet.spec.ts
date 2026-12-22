@@ -35,7 +35,6 @@ function setup(overrides: Partial<SelectionSheetData> = {}) {
           sentenceText: 'Er ging nach Hause.',
           text: 'ging',
           kind: 'word',
-          saved: false,
           canSave: true,
           explanations: true,
           targetLanguage: 'de',
