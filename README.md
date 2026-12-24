@@ -109,12 +109,6 @@ dotnet run --project src/AdaptiveReader.Api
 
 The API listens on `http://localhost:5000`. The development password is `dev` (set in `appsettings.Development.json`; override it with the `Auth__Password` environment variable, or with `dotnet user-secrets set Auth:Password <value> --project src/AdaptiveReader.Api`).
 
-The project has no user-secrets id yet, so before the first `dotnet user-secrets set` in this README run this once (it adds a `UserSecretsId` line to the project file; do not commit it):
-
-```bash
-dotnet user-secrets init --project src/AdaptiveReader.Api
-```
-
 Outside Development the API refuses to start without `Auth:Password`. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
 
 Run the web app (second terminal; it proxies `/api` to the API on port 5000):
