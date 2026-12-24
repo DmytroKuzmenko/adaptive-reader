@@ -17,3 +17,6 @@ public sealed class AiCacheHit
 
     public DateTimeOffset OccurredAt { get; set; }
 }
+
+/// <summary>Whether requests answered from storage are recorded: not in a public demo (MVP_SPEC S17).</summary>
+public sealed record CacheHitRecording(bool Enabled);

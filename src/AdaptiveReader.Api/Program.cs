@@ -114,6 +114,8 @@ builder.Services.AddScoped<VocabularyService>();
 // therefore not needed. Provider types and voices still are, because the stored audio is keyed by them.
 var demo = builder.Configuration.GetSection(DemoOptions.SectionName).Get<DemoOptions>() ?? new DemoOptions();
 builder.Services.AddSingleton(demo);
+// Anonymous visitors must not grow the database.
+builder.Services.AddSingleton(new CacheHitRecording(!demo.Enabled));
 
 // --- Explanations (MVP_SPEC S12, ARCHITECTURE §6.1, DECISIONS D15) -----------------------------------------------
 
@@ -267,6 +269,14 @@ if (args.Contains("--demo-warmup"))
     if (demo.Enabled)
     {
         logger.LogError("Run the demo warm-up with Demo:Enabled=false and real providers; a demo instance cannot generate anything.");
+        Environment.ExitCode = 2;
+        return;
+    }
+
+    // Fake output would be stored and then shown to every visitor as if it were real.
+    if ((explanationOptions.IsFake || speechOptions.IsFake) && !args.Contains("--allow-fake-providers"))
+    {
+        logger.LogError("The demo warm-up needs real explanation and speech providers, and at least one is Fake; nothing was written. To try it locally with fake output, add --allow-fake-providers.");
         Environment.ExitCode = 2;
         return;
     }

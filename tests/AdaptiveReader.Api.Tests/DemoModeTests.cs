@@ -133,6 +133,36 @@ public sealed class DemoModeTests(ApiFixture fixture)
     }
 
     [Fact]
+    public async Task Cache_hits_are_recorded_for_the_owner_but_not_for_demo_visitors()
+    {
+        var (_, section) = await SeededGermanAsync();
+        var sentence = section.Sentences[0];
+        var explanation = new { sentenceId = sentence.Id, selectedText = sentence.Text.Split(' ')[1], kind = "word" };
+        var speech = new { language = "de", text = explanation.selectedText };
+        var owner = fixture.CreateClient();
+        (await owner.PostAsJsonAsync("/api/explanations", explanation)).EnsureSuccessStatusCode();
+        (await owner.PostAsJsonAsync("/api/speech/clips", speech)).EnsureSuccessStatusCode();
+        var before = await CacheHitsAsync();
+
+        // Outside the demo both kinds of stored answer are counted (S16).
+        (await owner.PostAsJsonAsync("/api/explanations", explanation)).EnsureSuccessStatusCode();
+        (await owner.PostAsJsonAsync("/api/speech/clips", speech)).EnsureSuccessStatusCode();
+        Assert.Equal(before + 2, await CacheHitsAsync());
+
+        var visitor = await EnterAsync(Demo());
+        (await visitor.PostAsJsonAsync("/api/explanations", explanation)).EnsureSuccessStatusCode();
+        (await visitor.PostAsJsonAsync("/api/explanations/stream", explanation)).EnsureSuccessStatusCode();
+        (await visitor.PostAsJsonAsync("/api/speech/clips", speech)).EnsureSuccessStatusCode();
+        Assert.Equal(before + 2, await CacheHitsAsync());
+    }
+
+    private async Task<int> CacheHitsAsync()
+    {
+        await using var scope = fixture.Factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().AiCacheHits.CountAsync();
+    }
+
+    [Fact]
     public async Task Api_requests_are_limited_per_client()
     {
         var client = await EnterAsync(Demo(requestsPerMinute: 3));
