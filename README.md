@@ -17,7 +17,7 @@
 - **Explain in context.** Tap a word, select a phrase, or take the whole sentence: a language model explains it *as used in this sentence* (headword, part of speech, meaning here, translation, a simple paraphrase, a grammar note), streamed field by field, in the reader's own language.
 - **Hear it.** Text-to-speech for the selection or the sentence, at normal or slow speed; each text is generated once and cached.
 - **Keep it.** Save a word or phrase with the sentence it came from; the vocabulary page shows every encounter and jumps back into the book. Only an explicit save copies AI suggestions into your data.
-- **Know what it costs.** Tokens, latency, cache hits, and cost per month, from the database; traces of every model call via OpenTelemetry.
+- **Know what it costs.** Tokens, latency, cache hits, and explanation cost per month, from the database (speech is counted in characters; its cost is not reported); traces of every model call via OpenTelemetry.
 - **Measure quality.** An offline evaluation harness scores explanations on 44 German and English cases per model and prompt version.
 
 Out of scope for now (see [ROADMAP](docs/ROADMAP.md)): adapting texts to a CEFR level, review scheduling, speech recognition, search over reading history.
@@ -45,7 +45,7 @@ flowchart LR
   App -. traces, metrics .-> OTel
 ```
 
-A modular monolith: `Api → Core`, `Api → Providers → Core`; Core never references a vendor SDK. Deterministic data (documents, sentences, progress, vocabulary, encounters) is separate from probabilistic AI output, which is stored with its provider, model, and prompt version and never treated as authoritative ([ARCHITECTURE](docs/ARCHITECTURE.md), [DECISIONS](docs/DECISIONS.md): 19 recorded decisions with alternatives).
+A modular monolith: `Api → Core`, `Api → Providers → Core`; Core never references a vendor SDK. Deterministic data (documents, sentences, progress, vocabulary, encounters) is separate from probabilistic AI output, which is stored with its provider, model, and prompt version and never treated as authoritative ([ARCHITECTURE](docs/ARCHITECTURE.md), [DECISIONS](docs/DECISIONS.md): 20 recorded decisions with alternatives).
 
 ## AI engineering at a glance
 
@@ -71,7 +71,14 @@ A modular monolith: `Api → Core`, `Api → Providers → Core`; Core never ref
 
 ## Status
 
-The MVP (12 slices) is implemented. Two things wait for API keys: the first evaluation report with real models (which also chooses the production model) and the live check of the Soniox voices. Until then the app runs end to end with fake providers.
+The MVP (12 slices) is implemented. Two things wait for API keys: the first evaluation report with real models (which also chooses the production model) and the live check of the Soniox voices. Until then the app runs end to end with fake providers in Development; in Production (the Docker image) a `Fake` provider hides explanations or audio, except in the public demo.
+
+## Limitations
+
+- **AI quality is not measured.** There is no evaluation report with a real model yet ([evals/reports](evals/reports/README.md)).
+- **Speech is untested against the real service.** The Soniox adapter has only been tested against a stub; no voices are chosen.
+- **No AI spending cap outside the demo.** The app does not limit explanation or speech requests or their cost; set a limit at the provider.
+- **Not production software.** A personal project with a single password and one owner account; the app sets no security headers such as CSP or HSTS.
 
 ## Documentation
 
@@ -163,7 +170,7 @@ The provider is chosen in `Providers:Explanation`:
 | `OpenRouter` | real explanations with paid models (DECISIONS D19) | `ApiKey` (secret), `Model` as `vendor/model`, optionally `ZeroDataRetention` |
 | `OpenAI` | a direct OpenAI account | `ApiKey` (secret), `Model`, optionally `BaseUrl` |
 
-Without a key the app works fully, but explanations are the fake ones. With OpenRouter, every request asks only for providers that honour the JSON schema and do not collect data for training, and the cost OpenRouter reports is stored per call. To use it:
+Without a key, Development uses the fake explanations; in Production, `Fake` hides the feature (the API answers 503), except in the public demo. With OpenRouter, every request asks only for providers that honour the JSON schema and do not collect data for training, and the cost OpenRouter reports is stored per call. To use it:
 
 ```bash
 dotnet user-secrets set Providers:Explanation:Type OpenRouter --project src/AdaptiveReader.Api
@@ -177,7 +184,7 @@ OpenRouter reports the cost of each call itself. For a direct OpenAI account, ad
 
 ### Pronunciation
 
-*Listen* in the action sheet plays the selection or the whole sentence, at normal or slow speed (applied by the browser, so one clip serves both). Clips are generated once per text and voice and stored. Without a key the fake returns a short silent clip. Soniox (DECISIONS D19):
+*Listen* in the action sheet plays the selection or the whole sentence, at normal or slow speed (applied by the browser, so one clip serves both). Clips are generated once per text and voice and stored. Without a key, the fake returns a short silent clip in Development; in Production, `Fake` hides the feature, as for explanations. Soniox (DECISIONS D19):
 
 ```bash
 dotnet user-secrets set Providers:Speech:Type Soniox --project src/AdaptiveReader.Api
@@ -243,14 +250,14 @@ dotnet test AdaptiveReader.sln
 dotnet test tests/AdaptiveReader.Evals.Tests
 ```
 
-CI (`.github/workflows/ci.yml`) restores, builds, and runs both test projects on pull requests and on pushes to `main`.
+CI (`.github/workflows/ci.yml`) restores, builds, and runs the three backend test projects and an evaluation against the fake provider, on pull requests and on pushes to `main`. It also builds and tests the frontend and builds the production image.
 
 ## Repository layout
 
 ```text
 src/AdaptiveReader.Api        host, endpoints, cookie auth, demo mode, DI, OpenAPI, SPA hosting in the image
 src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
-src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenRouter / OpenAI); TTS adapter arrives in Slice 11
+src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenRouter / OpenAI); Soniox text-to-speech adapter
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration), Evals.Tests
 evals/                        offline evaluation of explanation quality: harness, dataset, reports
 web/                          Angular app

@@ -1,3 +1,5 @@
+> **Historical document.** It no longer describes the project; for the current state see [README, Status](../README.md#status) and [IMPLEMENTATION_PLAN](IMPLEMENTATION_PLAN.md).
+
 # Adaptive Reader: Cloud-to-Local Handoff (2026-11-04)
 
 **Canonical checkpoint for finishing the two parallel Claude Cloud sessions.** Read this before continuing locally. Do not repeat the completed architecture audit.
