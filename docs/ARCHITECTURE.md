@@ -302,7 +302,7 @@ The API is the contract between backend and frontend. It is documented by the ge
 |---|---|---|
 | Unit (`Core.Tests`) | xUnit, no database | text normalisation, section and sentence splitting rules for `de` and `en` (table-driven), headword normalisation, cache key stability, progress percentage, context capping, explanation output validation |
 | Integration (`Api.Tests`) | xUnit, `WebApplicationFactory`, Testcontainers PostgreSQL, fake providers | every endpoint through HTTP against a real database: import → open → progress → save vocabulary → list; auth (401, login, rate limit); duplicate import 409; delete document keeps encounter snapshots; explanation caching (`cached: true` on second call, fake call count = 1) |
-| Provider adapters | xUnit with recorded JSON fixtures, `HttpMessageHandler` stub | request construction, response parsing, error mapping. No network. |
+| Provider adapters | xUnit with hand-written JSON fixtures, `HttpMessageHandler` stub | request construction, response parsing, error mapping. No network. |
 | Frontend | Jasmine/Karma or Vitest (whatever the Angular CLI version generates), only for logic worth testing: tokeniser, selection clamping, progress throttling, ProblemDetails mapping | components are not unit-tested for layout |
 | End-to-end | none in the MVP | revisit when the reader flow stabilises |
 | Evaluations (`evals/`) | console harness, not part of `dotnet test` (D17) | explanation quality per prompt version and model: deterministic checks plus a model-graded rubric; CI runs it against the fake only |

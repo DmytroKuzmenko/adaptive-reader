@@ -13,7 +13,7 @@
 
 ## What it does
 
-- **Read real books.** Paste text or upload an EPUB; chapters come from the book's table of contents, sentences from a rule-based, lossless splitter. Reading position is saved per document. Works on a phone.
+- **Read real books.** Paste text or upload an EPUB; chapters come from the book's table of contents, sentences from a rule-based, lossless splitter. Reading position is saved per document. The layout is made for phones.
 - **Explain in context.** Tap a word, select a phrase, or take the whole sentence: a language model explains it *as used in this sentence* (headword, part of speech, meaning here, translation, a simple paraphrase, a grammar note), streamed field by field, in the reader's own language.
 - **Hear it.** Text-to-speech for the selection or the sentence, at normal or slow speed; each text is generated once and cached.
 - **Keep it.** Save a word or phrase with the sentence it came from; the vocabulary page shows every encounter and jumps back into the book. Only an explicit save copies AI suggestions into your data.
@@ -64,7 +64,7 @@ A modular monolith: `Api → Core`, `Api → Providers → Core`; Core never ref
 
 ## Engineering
 
-- **Tests:** 223 backend unit tests (text splitting, EPUB conversion, cache keys, parsers, pricing), 227 integration tests against a real PostgreSQL in Testcontainers (every endpoint, ownership, error codes, demo mode, provider adapters against stub HTTP with recorded fixtures), 16 for the evaluation harness, 139 Angular tests. No test calls a real model.
+- **Tests:** 223 backend unit tests (text splitting, EPUB conversion, cache keys, parsers, pricing), 232 integration tests against a real PostgreSQL in Testcontainers (every endpoint, ownership, error codes, demo mode, provider adapters against stub HTTP with hand-written fixtures), 16 for the evaluation harness, 139 Angular tests. No test calls a real model.
 - **CI** (GitHub Actions): build and tests for backend and frontend, an OpenAPI snapshot that keeps the generated TypeScript types honest, an evaluation run against the fake provider, and a production image build. A manual workflow runs evaluations against real models.
 - **Delivery:** one multi-stage Docker image (Angular build → .NET publish → non-root runtime), Docker Compose with a one-shot migration service, a reverse-proxy-ready configuration, and a read-only public demo mode.
 - **Process:** built in vertical slices, each with its tests and acceptance criteria ([IMPLEMENTATION_PLAN](docs/IMPLEMENTATION_PLAN.md)); behaviour lives in [MVP_SPEC](docs/MVP_SPEC.md).
@@ -78,6 +78,8 @@ The MVP (12 slices) is implemented. Two things wait for API keys: the first eval
 - **AI quality is not measured.** There is no evaluation report with a real model yet ([evals/reports](evals/reports/README.md)).
 - **Speech is untested against the real service.** The Soniox adapter has only been tested against a stub; no voices are chosen.
 - **No AI spending cap outside the demo.** The app does not limit explanation or speech requests or their cost; set a limit at the provider.
+- **No recorded check on a real phone.** Phone use has been checked in emulated Chromium (Pixel 7); there is no record of a check in Safari or Firefox.
+- **Fonts come from Google Fonts.** Opening the app sends requests to Google's servers; offline, icons appear as text.
 - **Not production software.** A personal project with a single password and one owner account; the app sets no security headers such as CSP or HSTS.
 
 ## Documentation
@@ -95,7 +97,7 @@ The MVP (12 slices) is implemented. Two things wait for API keys: the first eval
 
 ## Run locally
 
-Requirements: the [.NET 10 SDK](https://dotnet.microsoft.com/download), Node.js 22 with npm, and Docker (for PostgreSQL and the integration tests).
+Requirements: the [.NET 10 SDK](https://dotnet.microsoft.com/download), Node.js 22 (22.22.3 or later) with npm, and Docker (for PostgreSQL and the integration tests).
 
 ```bash
 # 1. Start PostgreSQL (data lives in the named volume `postgres-data`)
@@ -105,7 +107,15 @@ docker compose up -d
 dotnet run --project src/AdaptiveReader.Api
 ```
 
-The API listens on `http://localhost:5000`. The development password is `dev` (set in `appsettings.Development.json`; override it with `dotnet user-secrets set Auth:Password <value> --project src/AdaptiveReader.Api`). Outside Development the API refuses to start without `Auth:Password`. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
+The API listens on `http://localhost:5000`. The development password is `dev` (set in `appsettings.Development.json`; override it with the `Auth__Password` environment variable, or with `dotnet user-secrets set Auth:Password <value> --project src/AdaptiveReader.Api`).
+
+The project has no user-secrets id yet, so before the first `dotnet user-secrets set` in this README run this once (it adds a `UserSecretsId` line to the project file; do not commit it):
+
+```bash
+dotnet user-secrets init --project src/AdaptiveReader.Api
+```
+
+Outside Development the API refuses to start without `Auth:Password`. Use `--launch-profile https` for `https://localhost:5001` (needs `dotnet dev-certs https --trust` once).
 
 Run the web app (second terminal; it proxies `/api` to the API on port 5000):
 
@@ -257,7 +267,7 @@ CI (`.github/workflows/ci.yml`) restores, builds, and runs the three backend tes
 
 ```text
 src/AdaptiveReader.Api        host, endpoints, cookie auth, demo mode, DI, OpenAPI, SPA hosting in the image
-src/AdaptiveReader.Core       Users and Library modules, EF Core context and migrations, seed
+src/AdaptiveReader.Core       Users, Library, Reading, Vocabulary, Explanations, Speech and Usage modules, EF Core context and migrations, seed
 src/AdaptiveReader.Providers  LLM adapter over Microsoft.Extensions.AI (OpenRouter / OpenAI); Soniox text-to-speech adapter
 tests/                        Core.Tests (unit), Api.Tests (Testcontainers integration), Evals.Tests
 evals/                        offline evaluation of explanation quality: harness, dataset, reports
