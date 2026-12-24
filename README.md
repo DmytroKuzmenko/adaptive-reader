@@ -227,6 +227,7 @@ A public instance runs the same image in a read-only mode (MVP_SPEC S17): visito
 ```bash
 # 1. Once, with real providers and DEMO_ENABLED=false: seed the samples and pre-generate the planned explanations
 #    and audio (samples/demo-warmup.json); the planned words are saved, so the demo underlines them.
+#    It refuses Fake providers; --allow-fake-providers overrides that for a local try-out only.
 docker compose --profile prod run --rm app --demo-warmup
 # 2. Then serve it read-only, without any provider keys (provider types and voices stay as in step 1).
 DEMO_ENABLED=true DEMO_REPOSITORY_URL=https://github.com/<owner>/adaptive-reader docker compose --profile prod up -d

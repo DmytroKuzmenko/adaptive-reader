@@ -17,6 +17,7 @@ public sealed class SpeechService(
     AppDbContext db,
     ITextToSpeechProvider provider,
     SpeechOptions options,
+    CacheHitRecording cacheHits,
     ILogger<SpeechService> logger)
 {
     public const int MaxTextLength = 500;
@@ -104,6 +105,11 @@ public sealed class SpeechService(
 
     private async Task RecordCacheHitAsync(Guid userId, string model, CancellationToken ct)
     {
+        if (!cacheHits.Enabled)
+        {
+            return;
+        }
+
         db.AiCacheHits.Add(new AiCacheHit
         {
             Id = Guid.CreateVersion7(),

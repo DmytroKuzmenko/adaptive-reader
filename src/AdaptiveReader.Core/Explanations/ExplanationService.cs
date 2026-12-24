@@ -55,6 +55,7 @@ public sealed class ExplanationService(
     AppDbContext db,
     IExplanationProvider provider,
     PricingOptions pricing,
+    CacheHitRecording cacheHits,
     ILogger<ExplanationService> logger)
 {
     public const int MaxSelectionLength = 100;
@@ -148,15 +149,19 @@ public sealed class ExplanationService(
         {
             activity?.SetTag("adaptive_reader.cache_hit", true);
             AiTelemetry.ExplanationRequests.Add(1, new KeyValuePair<string, object?>("outcome", "cached"));
-            db.AiCacheHits.Add(new AiCacheHit
+            if (cacheHits.Enabled)
             {
-                Id = Guid.CreateVersion7(),
-                UserId = prepared.UserId,
-                Feature = "explanations",
-                Model = stored.Model,
-                OccurredAt = DateTimeOffset.UtcNow,
-            });
-            await db.SaveChangesAsync(ct);
+                db.AiCacheHits.Add(new AiCacheHit
+                {
+                    Id = Guid.CreateVersion7(),
+                    UserId = prepared.UserId,
+                    Feature = "explanations",
+                    Model = stored.Model,
+                    OccurredAt = DateTimeOffset.UtcNow,
+                });
+                await db.SaveChangesAsync(ct);
+            }
+
             logger.LogInformation(
                 "Explanation served from storage ({Provider}, {Model}, prompt {PromptVersion})",
                 stored.Provider,
