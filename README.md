@@ -265,3 +265,7 @@ samples/                      synthetic sample texts used by the development see
 docs/                         product and architecture documentation
 Dockerfile, compose.yaml      production image; PostgreSQL for development, the full stack under the `prod` profile
 ```
+
+## License
+
+The source is available for review only. No license is granted: all rights reserved.
