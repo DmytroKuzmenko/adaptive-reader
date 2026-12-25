@@ -1,0 +1,39 @@
+# A throw-away copy of the application for record.sh: no published ports, no keys, the database in memory.
+name: adaptive-reader-demo
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: adaptive_reader
+      POSTGRES_USER: adaptive_reader
+      POSTGRES_PASSWORD: adaptive_reader_dev
+    tmpfs: /var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: the temporary server of the first start listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U adaptive_reader"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    image: ${COMPOSE_PROJECT_NAME}-app
+    environment:
+      # Development applies the migrations and seeds the texts from samples/ on start.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=postgres;Port=5432;Database=adaptive_reader;Username=adaptive_reader;Password=adaptive_reader_dev
+      Auth__Password: dev
+      Providers__Explanation__Type: Fake
+      Providers__Speech__Type: Fake
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  record:
+    image: ${COMPOSE_PROJECT_NAME}-record
+    # The recorder reaches the application at localhost:8080.
+    network_mode: service:app
+    volumes:
+      - ../images:/out
+    depends_on:
+      - app
