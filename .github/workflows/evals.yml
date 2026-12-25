@@ -1,15 +1,19 @@
 name: Evaluate explanations
 
 # Manual only: a real-model run costs money (DECISIONS D17). Needs the repository secret OPENROUTER_API_KEY (D19).
+# With only max_cost_usd set, every candidate of evals/candidates.json is compared. See evals/README.md.
 # The report is uploaded as an artifact; commit it to evals/reports/ if it should be kept.
 on:
   workflow_dispatch:
     inputs:
-      model:
-        description: Explanation model id on OpenRouter (vendor/model)
+      max_cost_usd:
+        description: Spending limit in USD for the whole run, for example 1.00
         required: true
+      model:
+        description: One model id on OpenRouter (empty = compare all candidates)
+        required: false
       judge_model:
-        description: Judge model id (defaults to the explanation model)
+        description: Judge model id (empty = the judge in candidates.json)
         required: false
 
 permissions:
@@ -18,7 +22,7 @@ permissions:
 jobs:
   evaluate:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -29,13 +33,18 @@ jobs:
       - name: Run the evaluation
         env:
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          MAX_COST: ${{ inputs.max_cost_usd }}
           MODEL: ${{ inputs.model }}
-          JUDGE_MODEL: ${{ inputs.judge_model || inputs.model }}
-        run: >
-          dotnet run --project evals/AdaptiveReader.Evals --configuration Release --
-          --provider openrouter --model "$MODEL" --judge-model "$JUDGE_MODEL" --out "$RUNNER_TEMP/report.md"
+          JUDGE_MODEL: ${{ inputs.judge_model }}
+        run: |
+          arguments=(--provider openrouter --max-cost "$MAX_COST" --out "$RUNNER_TEMP/report.md")
+          if [ -n "$MODEL" ]; then arguments+=(--model "$MODEL"); fi
+          if [ -n "$JUDGE_MODEL" ]; then arguments+=(--judge-model "$JUDGE_MODEL"); fi
+          dotnet run --project evals/AdaptiveReader.Evals --configuration Release -- "${arguments[@]}"
 
+      # Also after an early stop (exit code 3): the cases already paid for are in the report.
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: evaluation-report
           path: ${{ runner.temp }}/report.md

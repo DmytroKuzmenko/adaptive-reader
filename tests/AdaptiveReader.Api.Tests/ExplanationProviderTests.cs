@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using AdaptiveReader.Core.Explanations;
+using AdaptiveReader.Core.Usage;
 using AdaptiveReader.Core.Library;
 using AdaptiveReader.Providers.Explanations;
 using Microsoft.Extensions.AI;
@@ -278,6 +279,20 @@ public class ExplanationProviderTests
         Assert.True(provider.GetProperty("require_parameters").GetBoolean());
         Assert.Equal("deny", provider.GetProperty("data_collection").GetString());
         Assert.False(provider.TryGetProperty("zdr", out _));
+        Assert.False(provider.TryGetProperty("max_price", out _));
+    }
+
+    [Fact]
+    public async Task A_price_ceiling_is_sent_when_an_evaluation_sets_one()
+    {
+        var handler = new StubHandler(_ => Sse(Fixture("openrouter-explanation-stream.txt")));
+        var price = new ModelPrice { InputPerMillionTokens = 0.15m, OutputPerMillionTokens = 0.60m };
+
+        await RunAsync(OpenAIChatClientFactory.Create(OpenRouterOptions(), new HttpClient(handler), price), OpenRouterOptions());
+
+        using var body = JsonDocument.Parse(Assert.Single(handler.Requests).Body);
+        var maxPrice = body.RootElement.GetProperty("provider").GetProperty("max_price");
+        Assert.Equal((0.15m, 0.60m), (maxPrice.GetProperty("prompt").GetDecimal(), maxPrice.GetProperty("completion").GetDecimal()));
     }
 
     [Fact]

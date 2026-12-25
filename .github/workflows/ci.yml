@@ -43,7 +43,9 @@ jobs:
 
       # Proves the evaluation pipeline end to end without a model or a key (DECISIONS D17). Real-model runs: evals.yml.
       - name: Evaluation run against the fake provider
-        run: dotnet run --project evals/AdaptiveReader.Evals --configuration Release --no-build -- --provider fake --out "$RUNNER_TEMP/fake-eval.md"
+        run: |
+          dotnet run --project evals/AdaptiveReader.Evals --configuration Release --no-build -- --provider fake --out "$RUNNER_TEMP/fake-eval.md"
+          cat "$RUNNER_TEMP/fake-eval.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Show OpenAPI snapshot diff
         if: failure()

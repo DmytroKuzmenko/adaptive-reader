@@ -3,6 +3,7 @@ using System.ClientModel.Primitives;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using AdaptiveReader.Core.Usage;
 using OpenAI.Chat;
 
 namespace AdaptiveReader.Providers.Explanations;
@@ -20,7 +21,8 @@ public static class OpenRouter
     /// (so <c>json_schema</c> is never silently ignored), never providers that collect or train on the data, and
     /// optionally only zero-data-retention endpoints.
     /// </summary>
-    public sealed class RoutingPolicy(bool zeroDataRetention) : PipelinePolicy
+    /// <param name="maxPrice">When set, OpenRouter refuses endpoints above it (USD per million tokens); evaluations use it.</param>
+    public sealed class RoutingPolicy(bool zeroDataRetention, ModelPrice? maxPrice = null) : PipelinePolicy
     {
         public override void Process(PipelineMessage message, IReadOnlyList<PipelinePolicy> pipeline, int currentIndex)
         {
@@ -56,6 +58,15 @@ public static class OpenRouter
             if (zeroDataRetention)
             {
                 provider["zdr"] = true;
+            }
+
+            if (maxPrice is not null)
+            {
+                provider["max_price"] = new JsonObject
+                {
+                    ["prompt"] = maxPrice.InputPerMillionTokens,
+                    ["completion"] = maxPrice.OutputPerMillionTokens,
+                };
             }
 
             body["provider"] = provider;

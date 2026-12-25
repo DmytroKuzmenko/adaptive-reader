@@ -176,7 +176,7 @@ Newer decisions go at the bottom. When a decision is reversed, keep the old reco
 
 **Alternatives.** An external evaluation tool (promptfoo and similar; a second toolchain and duplicated prompts). Asserting model output in `dotnet test` (non-deterministic, costs money on every push).
 
-**Consequences.** Every prompt-version bump comes with a new report. Datasets follow D13 (synthetic or provenance-noted public-domain text). The judge model's score is an aid, not ground truth; deterministic checks carry the pass/fail decision.
+**Consequences.** Every prompt-version bump comes with a new report. Datasets follow D13 (synthetic or provenance-noted public-domain text). The judge model's score is an aid, not ground truth; deterministic checks carry the pass/fail decision. A paid run needs a spending limit and a price for every model and the judge; a call is made only when its upper bound still fits into the limit (`evals/README.md`).
 
 ## D18. Paid models only; no local model
 

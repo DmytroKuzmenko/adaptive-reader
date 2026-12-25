@@ -1,0 +1,27 @@
+{
+  "pricesCheckedOn": "2026-12-25",
+  "judge": "anthropic/claude-sonnet-4.6",
+  "candidates": ["mistralai/mistral-small-2603", "google/gemini-3.1-flash-lite", "anthropic/claude-haiku-4.5"],
+  "prices": {
+    "mistralai/mistral-small-2603": {
+      "inputPerMillionTokens": 0.15,
+      "outputPerMillionTokens": 0.60,
+      "sources": ["https://docs.mistral.ai/models/mistral-small-4-0-26-03", "https://openrouter.ai/mistralai/mistral-small-2603"]
+    },
+    "google/gemini-3.1-flash-lite": {
+      "inputPerMillionTokens": 0.25,
+      "outputPerMillionTokens": 1.50,
+      "sources": ["https://ai.google.dev/gemini-api/docs/pricing", "https://openrouter.ai/google/gemini-3.1-flash-lite"]
+    },
+    "anthropic/claude-haiku-4.5": {
+      "inputPerMillionTokens": 1.00,
+      "outputPerMillionTokens": 5.00,
+      "sources": ["https://platform.claude.com/docs/en/about-claude/pricing", "https://openrouter.ai/anthropic/claude-haiku-4.5"]
+    },
+    "anthropic/claude-sonnet-4.6": {
+      "inputPerMillionTokens": 3.00,
+      "outputPerMillionTokens": 15.00,
+      "sources": ["https://platform.claude.com/docs/en/about-claude/pricing", "https://openrouter.ai/anthropic/claude-sonnet-4.6"]
+    }
+  }
+}
