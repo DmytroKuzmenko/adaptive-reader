@@ -250,7 +250,9 @@ builder.Services.AddProblemDetails(options =>
     options.CustomizeProblemDetails = context => ErrorCodes.EnsureCode(context.ProblemDetails));
 builder.Services.AddOpenApi();
 
-var app = builder.Build();
+// Disposed on every way out: the console logger writes on a background thread, and only disposal makes a command
+// below that exits right after logging wait for its last messages.
+await using var app = builder.Build();
 
 // `--migrate`: apply migrations, create the owner user, and exit (production deployment step, DECISIONS D14).
 if (args.Contains("--migrate"))
