@@ -7,6 +7,12 @@
 
 **A reader for German and English books that explains a word in the sentence where you met it, says it aloud, and remembers it for you.** Built as a daily tool by its author and as a portfolio project for full-stack .NET with production-minded AI integration.
 
+<p align="center">
+  <img src="docs/images/demo.webp" width="360" alt="Animated demo: a German text is opened from the library, the word störte is tapped and saved under its dictionary form stören, and the vocabulary shows it with the sentence it came from">
+</p>
+
+Opening a text, saving a word under its dictionary form, and finding it in the vocabulary with its sentence. Explanations are left out: the recording runs without a language model ([how it is recorded](docs/demo/README.md)).
+
 | Reading, with the action sheet | Vocabulary | Every place a word was met |
 |---|---|---|
 | ![Reader](docs/images/reader.png) | ![Vocabulary](docs/images/vocabulary.png) | ![Vocabulary item](docs/images/vocabulary-item.png) |
