@@ -64,7 +64,7 @@ A modular monolith: `Api → Core`, `Api → Providers → Core`; Core never ref
 
 ## Engineering
 
-- **Tests:** 223 backend unit tests (text splitting, EPUB conversion, cache keys, parsers, pricing), 232 integration tests against a real PostgreSQL in Testcontainers (every endpoint, ownership, error codes, demo mode, provider adapters against stub HTTP with hand-written fixtures), 16 for the evaluation harness, 139 Angular tests. No test calls a real model.
+- **Tests:** 223 backend unit tests (text splitting, EPUB conversion, cache keys, parsers, pricing), 233 integration tests against a real PostgreSQL in Testcontainers (every endpoint, ownership, error codes, demo mode, provider adapters against stub HTTP with hand-written fixtures), 33 for the evaluation harness, 139 Angular tests. No test calls a real model.
 - **CI** (GitHub Actions): build and tests for backend and frontend, an OpenAPI snapshot that keeps the generated TypeScript types honest, an evaluation run against the fake provider, and a production image build. A manual workflow runs evaluations against real models.
 - **Delivery:** one multi-stage Docker image (Angular build → .NET publish → non-root runtime), Docker Compose with a one-shot migration service, a reverse-proxy-ready configuration, and a read-only public demo mode.
 - **Process:** built in vertical slices, each with its tests and acceptance criteria ([IMPLEMENTATION_PLAN](docs/IMPLEMENTATION_PLAN.md)); behaviour lives in [MVP_SPEC](docs/MVP_SPEC.md).

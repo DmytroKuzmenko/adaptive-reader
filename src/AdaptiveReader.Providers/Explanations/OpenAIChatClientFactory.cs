@@ -1,6 +1,7 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using AdaptiveReader.Core.Explanations;
+using AdaptiveReader.Core.Usage;
 using Microsoft.Extensions.AI;
 using OpenAI;
 using OpenAI.Chat;
@@ -10,11 +11,12 @@ namespace AdaptiveReader.Providers.Explanations;
 /// <summary>Builds the <see cref="IChatClient"/> for OpenRouter or OpenAI (both speak the OpenAI API).</summary>
 public static class OpenAIChatClientFactory
 {
-    /// <param name="httpClient">Only for tests: a client with a stub handler.</param>
     /// <summary>The ActivitySource and Meter name of the model-call telemetry.</summary>
     public const string TelemetrySourceName = "AdaptiveReader.AI.Chat";
 
-    public static IChatClient Create(ExplanationOptions options, HttpClient? httpClient = null)
+    /// <param name="httpClient">Only for tests: a client with a stub handler.</param>
+    /// <param name="maxPrice">OpenRouter only: never route to an endpoint above this price.</param>
+    public static IChatClient Create(ExplanationOptions options, HttpClient? httpClient = null, ModelPrice? maxPrice = null)
     {
         var clientOptions = new OpenAIClientOptions
         {
@@ -32,7 +34,7 @@ public static class OpenAIChatClientFactory
 
         if (options.IsOpenRouter)
         {
-            clientOptions.AddPolicy(new OpenRouter.RoutingPolicy(options.ZeroDataRetention), PipelinePosition.PerCall);
+            clientOptions.AddPolicy(new OpenRouter.RoutingPolicy(options.ZeroDataRetention, maxPrice), PipelinePosition.PerCall);
         }
 
         if (httpClient is not null)

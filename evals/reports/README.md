@@ -1,5 +1,5 @@
 # Evaluation reports
 
-One Markdown file per real-model run: `<date>-<model>.md`, produced by `evals/AdaptiveReader.Evals` (see [../README.md](../README.md)).
+One Markdown file per real-model run, `<date>-comparison.md` (all candidates, see [TEMPLATE.md](TEMPLATE.md)) or `<date>-<model>.md` (one model), produced by `evals/AdaptiveReader.Evals` (see [../README.md](../README.md)).
 
-No report yet. The first one will be produced for the chosen paid model once the OpenRouter key is configured; the planned comparison is the production model against one alternative on the same dataset and prompt version.
+No report yet. The first one will be the comparison of the candidates in [../candidates.json](../candidates.json), once the owner has set the OpenRouter key and the amount.
